@@ -54,6 +54,4 @@ const workspaceSchema = new Schema(
   { timestamps: true }
 );
 
-workspaceSchema.index({ subdomain: 1 }, { unique: true });
-
 export default mongoose.model('Workspace', workspaceSchema);
