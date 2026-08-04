@@ -1,0 +1,69 @@
+import mongoose from 'mongoose';
+
+const { Schema } = mongoose;
+
+const DEAL_STAGES = [
+  'new_lead',
+  'contacted',
+  'consultation_scheduled',
+  'proposal_sent',
+  'won',
+  'lost',
+];
+
+const DEAL_SOURCES = [
+  'public_booking_widget',
+  'manual',
+  'referral',
+  'marketing_campaign',
+  'walk_in',
+];
+
+const dealSchema = new Schema(
+  {
+    workspaceId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Workspace',
+      required: true,
+      index: true,
+    },
+    patientId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Patient',
+      required: true,
+      index: true,
+    },
+    dealName: { type: String, required: true, trim: true },
+    stage: {
+      type: String,
+      enum: DEAL_STAGES,
+      default: 'new_lead',
+      required: true,
+      index: true,
+    },
+    source: {
+      type: String,
+      enum: DEAL_SOURCES,
+      default: 'manual',
+    },
+    interestedServices: [
+      {
+        serviceId: { type: Schema.Types.ObjectId, ref: 'Service', default: null },
+        serviceName: { type: String, required: true, trim: true },
+      },
+    ],
+    estimatedValue: { type: Number, default: 0, min: 0 },
+    notes: { type: String, default: '' },
+    assignedTo: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    lastContactedAt: Date,
+    closedAt: Date,
+  },
+  { timestamps: true }
+);
+
+dealSchema.index({ workspaceId: 1, stage: 1, createdAt: -1 });
+dealSchema.index({ workspaceId: 1, patientId: 1 });
+
+export const DEAL_STAGE_VALUES = DEAL_STAGES;
+export const DEAL_SOURCE_VALUES = DEAL_SOURCES;
+export default mongoose.model('Deal', dealSchema);

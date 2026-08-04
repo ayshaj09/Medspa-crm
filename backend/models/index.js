@@ -10,6 +10,8 @@ import MailboxConfig from './MailboxConfig.js';
 import MarketingSequence, { MARKETING_TRIGGER_EVENTS } from './MarketingSequence.js';
 import IntakeForm from './IntakeForm.js';
 import RevenueAnalyticsCache from './RevenueAnalyticsCache.js';
+import Deal, { DEAL_STAGE_VALUES, DEAL_SOURCE_VALUES } from './Deal.js';
+import ChatbotConfig from './ChatbotConfig.js';
 
 export {
   Workspace,
@@ -24,12 +26,16 @@ export {
   MarketingSequence,
   IntakeForm,
   RevenueAnalyticsCache,
+  Deal,
+  ChatbotConfig,
   // enum helpers
   USER_ROLES,
   APPOINTMENT_STATUS_VALUES,
   INVOICE_STATUS_VALUES,
   PAYMENT_METHOD_VALUES,
   MARKETING_TRIGGER_EVENTS,
+  DEAL_STAGE_VALUES,
+  DEAL_SOURCE_VALUES,
 };
 
 export default {
@@ -45,4 +51,6 @@ export default {
   MarketingSequence,
   IntakeForm,
   RevenueAnalyticsCache,
+  Deal,
+  ChatbotConfig,
 };
