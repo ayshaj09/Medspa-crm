@@ -77,7 +77,7 @@ export default function IntakeFormStep({ workspaceSubdomain, services, onSuccess
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+    <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col bg-[#fdfaf6]">
       <div className="scrollbar-thin flex-1 space-y-4 overflow-y-auto px-5 py-5">
         <div className="grid grid-cols-2 gap-3">
           <Field label="First name" error={errors.firstName}>
@@ -128,7 +128,7 @@ export default function IntakeFormStep({ workspaceSubdomain, services, onSuccess
 
         {services?.length > 0 && (
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Interested in</p>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#a97c3f]/80">Interested in</p>
             <div className="flex flex-wrap gap-1.5">
               {services.map((service) => {
                 const selected = selectedServiceIds.includes(service._id);
@@ -139,8 +139,8 @@ export default function IntakeFormStep({ workspaceSubdomain, services, onSuccess
                     onClick={() => toggleService(service._id)}
                     className={`rounded-full border px-3 py-1.5 text-[11.5px] font-medium transition ${
                       selected
-                        ? 'border-indigo-500 bg-indigo-600 text-white'
-                        : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:bg-indigo-50'
+                        ? 'border-[#d4a373] bg-gradient-to-r from-[#d4a373] to-[#c99a5b] text-white'
+                        : 'border-rose-200 bg-white text-[#5c5347] hover:border-[#e3bf94] hover:bg-[#f6e3cf]'
                     }`}
                   >
                     {service.serviceName}
@@ -168,11 +168,11 @@ export default function IntakeFormStep({ workspaceSubdomain, services, onSuccess
         )}
       </div>
 
-      <div className="shrink-0 border-t border-slate-100 bg-white px-5 py-4">
+      <div className="shrink-0 border-t border-rose-100 bg-white px-5 py-4">
         <button
           type="submit"
           disabled={isSubmitting}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-rose-500 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#d4a373] to-[#c99a5b] px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting && <Loader2 size={16} className="animate-spin" />}
           {isSubmitting ? 'Submitting...' : 'Confirm my details'}
@@ -188,7 +188,7 @@ export default function IntakeFormStep({ workspaceSubdomain, services, onSuccess
 function Field({ label, error, children }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</span>
+      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#a97c3f]/80">{label}</span>
       {children}
       {error && <span className="mt-1 block text-[11px] font-medium text-rose-600">{error}</span>}
     </label>
@@ -196,7 +196,7 @@ function Field({ label, error, children }) {
 }
 
 function inputClass(error) {
-  return `w-full rounded-xl border bg-slate-50 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
-    error ? 'border-rose-300 focus:ring-rose-100' : 'border-slate-200 focus:border-indigo-300 focus:ring-indigo-100'
+  return `w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-[#2b2620] placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+    error ? 'border-rose-300 focus:ring-rose-100' : 'border-rose-200 focus:border-[#d4a373] focus:ring-[#f0c9a0]/40'
   }`;
 }
