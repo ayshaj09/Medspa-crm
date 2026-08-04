@@ -26,6 +26,8 @@ const clinicSettingsSchema = new Schema(
     },
     phone: String,
     cancellationPolicyHours: { type: Number, default: 24 },
+    // Where new-lead alerts from the public booking widget are sent
+    notificationEmail: { type: String, lowercase: true, trim: true, default: null },
   },
   { _id: false }
 );

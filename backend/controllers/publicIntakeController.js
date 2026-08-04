@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { Patient, Deal, Service } from '../models/index.js';
+import { notifyNewIntake } from '../services/emailService.js';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_PATTERN = /^[0-9+()\-.\s]{7,20}$/;
@@ -122,6 +123,10 @@ export async function submitIntake(req, res, next) {
       interestedServices,
       estimatedValue,
       notes: medicalNotes ? `Medical notes submitted with intake form:\n${medicalNotes}` : '',
+    });
+
+    notifyNewIntake({ workspace: req.workspace, patient, deal }).catch((err) => {
+      console.error('[public/intake] notifyNewIntake failed:', err.message);
     });
 
     return res.status(201).json({

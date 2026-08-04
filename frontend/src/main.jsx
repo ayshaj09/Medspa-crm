@@ -9,7 +9,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <BrowserRouter>
       <Routes>
         <Route path="/book/:workspaceSubdomain" element={<BookingPage />} />
-        <Route path="*" element={<Navigate to="/book/demo" replace />} />
+        <Route path="*" element={<Navigate to="/book/demo-medspa" replace />} />
       </Routes>
     </BrowserRouter>
   </React.StrictMode>
