@@ -7,9 +7,18 @@ import LeadsPage from './pages/LeadsPage.jsx';
 import InvoicesPage from './pages/InvoicesPage.jsx';
 import MarketingPage from './pages/MarketingPage.jsx';
 import UsersPage from './pages/UsersPage.jsx';
+import PractitionerDashboardPage from './pages/PractitionerDashboardPage.jsx';
 import AdminLayout from './components/layout/AdminLayout.jsx';
+import PractitionerLayout from './components/layout/PractitionerLayout.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
+import { getUser, getHomeRouteForRole } from './lib/auth.js';
 import './index.css';
+
+const NON_PRACTITIONER_ROLES = ['owner', 'admin', 'receptionist'];
+
+function HomeRedirect() {
+  return <Navigate to={getHomeRouteForRole(getUser()?.role)} replace />;
+}
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
@@ -20,7 +29,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         <Route
           path="/admin"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowRoles={NON_PRACTITIONER_ROLES}>
               <AdminLayout />
             </ProtectedRoute>
           }
@@ -33,8 +42,19 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="users" element={<UsersPage />} />
         </Route>
 
-        <Route path="/" element={<Navigate to="/admin/dashboard" replace />} />
-        <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
+        <Route
+          path="/practitioner"
+          element={
+            <ProtectedRoute allowRoles={['practitioner']}>
+              <PractitionerLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route index element={<PractitionerDashboardPage />} />
+        </Route>
+
+        <Route path="/" element={<HomeRedirect />} />
+        <Route path="*" element={<HomeRedirect />} />
       </Routes>
     </BrowserRouter>
   </React.StrictMode>

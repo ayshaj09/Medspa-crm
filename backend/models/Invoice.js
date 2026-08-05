@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { PAYMENT_METHOD_VALUES } from './PaymentTransaction.js';
 
 const { Schema } = mongoose;
 
@@ -34,6 +35,12 @@ const invoiceSchema = new Schema(
       ref: 'Appointment',
       index: true,
     },
+    dealId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Deal',
+      default: null,
+      index: true,
+    },
     lineItems: [lineItemSchema],
     totalAmount: { type: Number, required: true, min: 0 },
     taxAmount: { type: Number, default: 0, min: 0 },
@@ -45,6 +52,14 @@ const invoiceSchema = new Schema(
       enum: INVOICE_STATUSES,
       default: 'unpaid',
       required: true,
+    },
+    // Denormalized from the most recent PaymentTransaction, for a simple
+    // ledger display column. PaymentTransaction remains the source of truth
+    // for the full payment history/audit trail.
+    paymentMethod: {
+      type: String,
+      enum: PAYMENT_METHOD_VALUES,
+      default: null,
     },
     dueDate: Date,
     issuedBy: { type: Schema.Types.ObjectId, ref: 'User' },

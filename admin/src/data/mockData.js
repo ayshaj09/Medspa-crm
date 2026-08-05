@@ -15,57 +15,6 @@ export const revenueTrend = [
   { month: 'Aug', revenue: 28400, campaignSpend: 5600 },
 ];
 
-export const INVOICE_STATUSES = ['Paid', 'Unpaid', 'Partially Paid', 'Overdue'];
-export const PAYMENT_METHODS = ['Stripe', 'Cash', 'Insurance'];
-
-export const invoices = [
-  {
-    id: 'INV-3001',
-    patientName: 'Sophia Marchetti',
-    service: 'Botox - Forehead',
-    amount: 620,
-    status: 'Paid',
-    method: 'Stripe',
-    issuedAt: '2026-07-30',
-  },
-  {
-    id: 'INV-3002',
-    patientName: 'Amara Chen',
-    service: 'Lip Filler - 1mL',
-    amount: 750,
-    status: 'Unpaid',
-    method: 'Stripe',
-    issuedAt: '2026-08-01',
-  },
-  {
-    id: 'INV-3003',
-    patientName: 'Priya Nair',
-    service: 'Chemical Peel',
-    amount: 310,
-    status: 'Partially Paid',
-    method: 'Cash',
-    issuedAt: '2026-07-22',
-  },
-  {
-    id: 'INV-3004',
-    patientName: 'Jonas Weber',
-    service: 'Laser Hair Removal - Pkg',
-    amount: 1200,
-    status: 'Overdue',
-    method: 'Insurance',
-    issuedAt: '2026-06-15',
-  },
-  {
-    id: 'INV-3005',
-    patientName: 'Grace Kim',
-    service: 'Microneedling',
-    amount: 420,
-    status: 'Paid',
-    method: 'Stripe',
-    issuedAt: '2026-08-02',
-  },
-];
-
 export const emailMetrics = {
   sent: 12480,
   opened: 6912,

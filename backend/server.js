@@ -4,6 +4,7 @@ import cors from 'cors';
 import { connectDB } from './config/db.js';
 import publicRoutes from './routes/publicRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import { UPLOADS_DIR } from './middleware/upload.js';
 
 const app = express();
 
@@ -19,6 +20,7 @@ app.use(
   })
 );
 app.use(express.json({ limit: '1mb' }));
+app.use('/uploads', express.static(UPLOADS_DIR));
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok' });

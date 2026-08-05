@@ -36,7 +36,11 @@ const paymentTransactionSchema = new Schema(
       enum: PAYMENT_METHODS,
       required: true,
     },
-    stripePaymentIntentId: { type: String, default: null },
+    // No `default` here on purpose: the unique+sparse index below only
+    // excludes documents where this field is truly absent. A default of
+    // `null` would make every cash/manual payment store an explicit null,
+    // which sparse does NOT skip, causing spurious duplicate-key errors.
+    stripePaymentIntentId: { type: String },
     status: {
       type: String,
       enum: ['succeeded', 'pending', 'failed', 'refunded'],

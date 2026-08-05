@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { getToken } from './auth.js';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 const client = axios.create({
   baseURL: `${API_BASE_URL}/api/admin`,
@@ -101,6 +101,66 @@ export async function setUserActive(id, isActive) {
     return data.user;
   } catch (error) {
     throw new Error(extractErrorMessage(error, 'Unable to update this user.'));
+  }
+}
+
+export async function markProcedureComplete(id, procedureNotes) {
+  try {
+    const { data } = await client.patch(`/leads/${id}/procedure`, { procedureNotes });
+    return data.lead;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to mark the procedure complete.'));
+  }
+}
+
+export async function uploadLeadImage(id, { file, type, caption }) {
+  try {
+    const formData = new FormData();
+    formData.append('image', file);
+    formData.append('type', type);
+    if (caption) formData.append('caption', caption);
+    const { data } = await client.post(`/leads/${id}/images`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data.lead;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to upload this image.'));
+  }
+}
+
+export async function deleteLeadImage(id, imageId) {
+  try {
+    const { data } = await client.delete(`/leads/${id}/images/${imageId}`);
+    return data.lead;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to delete this image.'));
+  }
+}
+
+export async function fetchInvoices() {
+  try {
+    const { data } = await client.get('/invoices');
+    return data.invoices;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to load invoices.'));
+  }
+}
+
+export async function createInvoice(payload) {
+  try {
+    const { data } = await client.post('/invoices', payload);
+    return data.invoice;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to create this invoice.'));
+  }
+}
+
+export async function recordPayment(id, payload) {
+  try {
+    const { data } = await client.patch(`/invoices/${id}/payment`, payload);
+    return data.invoice;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to record this payment.'));
   }
 }
 

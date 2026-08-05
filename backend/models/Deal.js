@@ -19,6 +19,13 @@ const DEAL_SOURCES = [
   'walk_in',
 ];
 
+const beforeAfterImageSchema = new Schema({
+  url: { type: String, required: true },
+  type: { type: String, enum: ['before', 'after'], required: true },
+  caption: { type: String, default: '' },
+  uploadedAt: { type: Date, default: Date.now },
+});
+
 const dealSchema = new Schema(
   {
     workspaceId: {
@@ -56,6 +63,9 @@ const dealSchema = new Schema(
     notes: { type: String, default: '' },
     assignedTo: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     scheduledAt: { type: Date, default: null },
+    beforeAfterImages: [beforeAfterImageSchema],
+    procedureNotes: { type: String, default: '' },
+    procedureCompletedAt: { type: Date, default: null },
     lastContactedAt: Date,
     closedAt: Date,
   },

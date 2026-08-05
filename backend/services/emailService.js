@@ -128,6 +128,43 @@ Stage: ${deal.stage}`;
 }
 
 /**
+ * Notifies clinic staff that a practitioner marked a lead's procedure as
+ * complete, so the front desk/admin knows to create an invoice. Sent to
+ * workspace.clinicSettings.notificationEmail, same as sendNewLeadNotification.
+ */
+export async function notifyProcedureCompleted({ workspace, patient, deal, practitioner }) {
+  const notificationEmail = workspace?.clinicSettings?.notificationEmail;
+
+  if (!notificationEmail) {
+    console.log(`[email] No notificationEmail configured for workspace ${workspace?.subdomain}, skipping procedure-complete alert.`);
+    return { sent: false, reason: 'no_notification_email' };
+  }
+
+  const patientName = `${patient.firstName} ${patient.lastName}`;
+  const servicesText = formatServiceList(deal.interestedServices);
+
+  const subject = `Ready to invoice: ${patientName}`;
+  const text = `${practitioner?.name || 'A practitioner'} marked the procedure complete for ${patientName}.
+
+Services: ${servicesText}
+${deal.procedureNotes ? `\nProcedure notes:\n${deal.procedureNotes}\n` : ''}
+This lead is ready for an invoice.`;
+
+  const html = `
+    <div style="font-family: sans-serif; color: #1e293b; max-width: 480px;">
+      <h2 style="margin-bottom: 4px;">Ready to invoice: ${patientName}</h2>
+      <p style="color: #64748b; margin-top: 0;">${practitioner?.name || 'A practitioner'} marked this procedure complete.</p>
+      <table style="width: 100%; border-collapse: collapse; margin-top: 16px;">
+        <tr><td style="padding: 6px 0; color: #64748b;">Services</td><td style="padding: 6px 0;">${servicesText}</td></tr>
+      </table>
+      ${deal.procedureNotes ? `<p style="margin-top: 16px; white-space: pre-wrap;"><strong>Procedure notes:</strong><br/>${deal.procedureNotes}</p>` : ''}
+    </div>
+  `;
+
+  return dispatchEmail({ to: notificationEmail, subject, html, text, workspace });
+}
+
+/**
  * Sends a confirmation email to the patient, if they provided an email address.
  * Rendered from the workspace's customizable EmailTemplate (Marketing Hub ->
  * Template Editor in the admin dashboard), falling back to DEFAULT_EMAIL_TEMPLATE
@@ -209,4 +246,9 @@ export async function notifyNewIntake({ workspace, patient, deal }) {
   };
 }
 
-export default { sendNewLeadNotification, sendPatientConfirmationEmail, notifyNewIntake };
+export default {
+  sendNewLeadNotification,
+  sendPatientConfirmationEmail,
+  notifyNewIntake,
+  notifyProcedureCompleted,
+};

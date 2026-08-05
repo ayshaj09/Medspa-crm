@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Sparkles, Eye, EyeOff } from 'lucide-react';
 import { login } from '../lib/api.js';
-import { setSession } from '../lib/auth.js';
+import { setSession, getHomeRouteForRole } from '../lib/auth.js';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -20,7 +20,7 @@ export default function LoginPage() {
     try {
       const { token, user } = await login(email, password);
       setSession(token, user, remember);
-      navigate('/admin/dashboard');
+      navigate(getHomeRouteForRole(user.role));
     } catch (err) {
       setError(err.message);
     } finally {

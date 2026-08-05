@@ -33,4 +33,10 @@ export function clearSession() {
   window.sessionStorage.removeItem(USER_KEY);
 }
 
-export default { setSession, getToken, getUser, clearSession };
+// Practitioners land on their own single-purpose dashboard; every other
+// role gets the full admin dashboard.
+export function getHomeRouteForRole(role) {
+  return role === 'practitioner' ? '/practitioner' : '/admin/dashboard';
+}
+
+export default { setSession, getToken, getUser, clearSession, getHomeRouteForRole };
