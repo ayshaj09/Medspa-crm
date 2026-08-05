@@ -1,5 +1,12 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import {
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useMotionValueEvent,
+  useScroll,
+  useTransform,
+} from 'framer-motion';
 import {
   Sparkles,
   Syringe,
@@ -18,21 +25,41 @@ import {
   CalendarCheck,
 } from 'lucide-react';
 import { fetchWorkspaceConfig, sendChatMessage } from '../lib/api.js';
+import StepperHeader from '../components/booking/StepperHeader.jsx';
+import IntakeFormStep from '../components/booking/IntakeFormStep.jsx';
+import ConfirmationStep from '../components/booking/ConfirmationStep.jsx';
 
 // ============================================================================
 // This landing page is wired to the SAME workspace/backend as /book/:subdomain
 // so the treatments grid and concierge chat always reflect real, bookable
 // Service documents - never a marketing list that drifts out of sync with
-// what the intake form can actually offer.
+// what the intake form can actually offer. The standalone /book/:subdomain
+// route (BookingPage.jsx) still exists as a direct, shareable deep link (e.g.
+// for SMS/ad campaigns); this page's own CTAs instead drive the SAME
+// chat -> intake -> confirmation stepper in place, so a visitor never leaves
+// the page or loses progress while browsing.
 // ============================================================================
 const WORKSPACE_SUBDOMAIN = 'demo-medspa';
 const BOOKING_URL = `/book/${WORKSPACE_SUBDOMAIN}`;
+
+// Verified, license-friendly Unsplash photography (checked individually
+// before use). Keyed loosely by vibe so treatment cards and decorative
+// collage spots can each pick something relevant.
+const IMG = {
+  hotStones: 'https://images.unsplash.com/photo-1600334129128-685c5582fd35?w=1600&q=80',
+  facialMask: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=1200&q=80',
+  injectable: 'https://images.unsplash.com/photo-1512290923902-8a9f81dc236c?w=1200&q=80',
+  dermaplaning: 'https://images.unsplash.com/photo-1552693673-1bf958298935?w=1400&q=80',
+  oilPour: 'https://images.unsplash.com/photo-1544161515-4ab6ce6db874?w=1200&q=80',
+  maskBowl: 'https://images.unsplash.com/photo-1616394584738-fc6e612e71b9?w=1200&q=80',
+};
 
 // Shown before the real services have loaded (or if the fetch fails), so the
 // page never renders empty. Once `services` loads from the API, it replaces this.
 const FALLBACK_TREATMENTS = [
   {
     icon: Syringe,
+    image: IMG.injectable,
     title: 'Botox & Fillers',
     description:
       'Soften fine lines and restore volume with precision injectables. Natural-looking results tailored to your face.',
@@ -40,6 +67,7 @@ const FALLBACK_TREATMENTS = [
   },
   {
     icon: Zap,
+    image: IMG.dermaplaning,
     title: 'Laser Skin Resurfacing',
     description:
       'Reveal smoother, brighter skin by targeting texture, tone, and sun damage. Minimal downtime, visible glow.',
@@ -47,17 +75,11 @@ const FALLBACK_TREATMENTS = [
   },
   {
     icon: Droplets,
+    image: IMG.facialMask,
     title: 'HydraFacial',
     description:
       'A deeply hydrating cleanse, exfoliation, and infusion treatment. Instant radiance with zero downtime.',
     price: 'From $199',
-  },
-  {
-    icon: Sparkles,
-    title: 'Sculptra',
-    description:
-      'Gradually rebuild lost collagen for long-lasting, natural volume. Results that improve over months.',
-    price: 'From $750',
   },
 ];
 
@@ -69,14 +91,30 @@ function pickTreatmentIcon(service) {
   return Sparkles;
 }
 
+function pickTreatmentImage(service) {
+  const text = `${service.serviceName} ${service.category || ''}`.toLowerCase();
+  if (text.includes('laser')) return IMG.dermaplaning;
+  if (text.includes('hydra') || text.includes('facial')) return IMG.facialMask;
+  if (text.includes('botox') || text.includes('filler') || text.includes('inject')) return IMG.injectable;
+  return IMG.maskBowl;
+}
+
 function mapServiceToTreatmentCard(service) {
   return {
     icon: pickTreatmentIcon(service),
+    image: pickTreatmentImage(service),
     title: service.serviceName,
     description: service.description?.trim() || 'Ask Ava below for full details on this treatment.',
     price: `From $${service.price}`,
   };
 }
+
+// Illustrative practice metrics - swap for your real numbers.
+const PROOF_STATS = [
+  { value: '500+', label: 'Treatments delivered' },
+  { value: '4.9★', label: 'Average client rating' },
+  { value: '10+ yrs', label: 'Combined provider experience' },
+];
 
 const TESTIMONIALS = [
   {
@@ -93,7 +131,7 @@ const TESTIMONIALS = [
   },
 ];
 
-const FALLBACK_PROMPTS = ['How much is Botox?', 'What is HydraFacial?', 'Book an appointment'];
+const FALLBACK_PROMPTS = ['How much is Botox?', 'What is HydraFacial?', 'Book a consultation'];
 
 let messageIdCounter = 0;
 function nextMessageId() {
@@ -104,27 +142,26 @@ function nextMessageId() {
 // ============================================================================
 // 🔌 BACKEND INTEGRATION POINT
 // ----------------------------------------------------------------------------
-// `sendChatMessage` (frontend/src/lib/api.js) posts to this app's real
-// Express endpoint: POST /api/public/chat, body { workspaceSubdomain, messages }.
-// That endpoint loads the workspace's actual Service documents and system
-// prompt, calls OpenAI, and returns { reply, triggerForm }.
+// Everything the concierge stepper needs to talk to your backend lives in
+// this one block: `sendChatMessage` (chat turns), `IntakeFormStep`'s own
+// submit handler (POST /api/public/intake), and `fetchWorkspaceConfig`
+// (workspace/services/chatbot bootstrap). Swap in your own `useChat()` hook
+// or fetchers here without touching any of the layout/animation code below -
+// `sendMessage()` is the single call site for the chat turn, and the
+// `step`/`messages`/`confirmedPatient` state below is the only state the
+// rest of the page depends on.
 //
-// Dropping this component into a different app? Point it at your own
-// endpoint instead, keeping the same contract - send the full message
-// history (`[{ role: 'user' | 'assistant', content: string }]`), get back
-// `{ reply, triggerForm }` where `triggerForm` is true once the backend
-// detects booking intent:
-//
-//   const res = await fetch('/api/chat', {
-//     method: 'POST',
-//     headers: { 'Content-Type': 'application/json' },
-//     body: JSON.stringify({ messages: history }),
-//   });
-//   const { reply, triggerForm } = await res.json();
+// Current wiring: `sendChatMessage` posts to this app's real Express
+// endpoint, POST /api/public/chat, body { workspaceSubdomain, messages }.
+// It returns { reply, triggerForm } - `triggerForm: true` means the backend's
+// system prompt detected booking intent, which is what advances `step` to
+// 'intake' below.
 // ============================================================================
 
 export default function LandingPage() {
-  const [services, setServices] = useState([]);
+  const [config, setConfig] = useState(null);
+  const [step, setStep] = useState('chat'); // 'chat' | 'intake' | 'confirmation'
+  const [confirmedPatient, setConfirmedPatient] = useState(null);
   const [messages, setMessages] = useState([
     {
       id: nextMessageId(),
@@ -147,7 +184,15 @@ export default function LandingPage() {
     let cancelled = false;
     fetchWorkspaceConfig(WORKSPACE_SUBDOMAIN)
       .then((data) => {
-        if (!cancelled) setServices(data.services || []);
+        if (cancelled) return;
+        setConfig(data);
+        // Swap in the real welcome copy once it loads, but only if the
+        // visitor hasn't started chatting yet (don't rewrite history).
+        setMessages((prev) =>
+          prev.length === 1 && prev[0].synthetic && data.chatbot?.welcomeMessage
+            ? [{ ...prev[0], content: data.chatbot.welcomeMessage }]
+            : prev
+        );
       })
       .catch(() => {
         // Keep FALLBACK_TREATMENTS / FALLBACK_PROMPTS on screen; this page
@@ -194,11 +239,25 @@ export default function LandingPage() {
     setTooltipDismissed(true);
   }
 
-  function onBookingIntent() {
-    // Skip straight to the intake form on the booking page - the visitor
-    // already established booking intent in this chat, so making them go
-    // through another fresh chat there would repeat what just happened.
-    window.location.href = `${BOOKING_URL}?step=intake`;
+  // Any "Book" CTA across the page - hero, header, footer, treatment cards,
+  // and the chat's own trigger - all funnel through this one handler, so
+  // booking intent always means the same thing: advance the SAME stepper
+  // in place. Nothing ever navigates away or restarts the conversation.
+  function goToBooking() {
+    setStep('intake');
+    if (!isDrawerOpen) {
+      chatSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function handleIntakeSuccess(result) {
+    setConfirmedPatient(result.patient);
+    setStep('confirmation');
+  }
+
+  function handleStartOver() {
+    setConfirmedPatient(null);
+    setStep('chat');
   }
 
   async function sendMessage(text) {
@@ -215,6 +274,7 @@ export default function LandingPage() {
       const history = nextMessages.filter((m) => !m.synthetic).map((m) => ({ role: m.role, content: m.content }));
       const { reply, triggerForm } = await sendChatMessage(WORKSPACE_SUBDOMAIN, history);
       setMessages((prev) => [...prev, { id: nextMessageId(), role: 'assistant', content: reply, triggerForm }]);
+      if (triggerForm) setStep('intake');
     } catch {
       setMessages((prev) => [
         ...prev,
@@ -225,6 +285,7 @@ export default function LandingPage() {
     }
   }
 
+  const services = config?.services || [];
   const treatmentCards = services.length ? services.map(mapServiceToTreatmentCard) : FALLBACK_TREATMENTS;
   const suggestedPrompts = services.length
     ? services.slice(0, 3).map((s) => `How much is ${s.serviceName}?`)
@@ -236,22 +297,57 @@ export default function LandingPage() {
     setInput,
     isTyping,
     onSend: sendMessage,
-    onBookingIntent,
+    onBookingIntent: goToBooking,
     suggestedPrompts,
   };
 
+  // Renders whichever step is active - shared verbatim between the inline
+  // spotlight section and the floating drawer (see isDrawerOpen usage below)
+  // so there is only ever ONE mounted instance of the intake form / chat at
+  // a time. That's what makes state genuinely persist across the two
+  // surfaces, rather than each holding its own independent copy.
+  //
+  // This MUST be a plain JSX value, not a nested component function - a
+  // function defined inside LandingPage's body is a brand-new component
+  // type on every render, so React would unmount and remount the whole
+  // subtree (including ChatPanel's <input>) on every keystroke, dropping
+  // focus after a single character.
+  const conciergeStepper = (
+    <>
+      <StepperHeader
+        workspace={config?.workspace}
+        step={step}
+        onBack={() => setStep('chat')}
+        onBook={() => setStep('intake')}
+      />
+      {step === 'chat' && <ChatPanel {...chatPanelProps} />}
+      {step === 'intake' && (
+        <IntakeFormStep workspaceSubdomain={WORKSPACE_SUBDOMAIN} services={services} onSuccess={handleIntakeSuccess} />
+      )}
+      {step === 'confirmation' && <ConfirmationStep patient={confirmedPatient} onStartOver={handleStartOver} />}
+    </>
+  );
+
   return (
     <div className="min-h-screen bg-[#fdfaf6] font-sans text-[#2b2620] antialiased">
-      <Header />
-      <Hero />
-      <Treatments treatments={treatmentCards} />
+      <ScrollProgressBar />
+      <Header onBook={goToBooking} />
+      <Hero onBook={goToBooking} />
+      <Treatments treatments={treatmentCards} onBook={goToBooking} />
 
       <ConciergeSection ref={chatSectionRef}>
-        <ChatPanel {...chatPanelProps} variant="inline" />
+        {!isDrawerOpen && conciergeStepper}
+        {isDrawerOpen && (
+          <div className="flex h-[520px] flex-col items-center justify-center gap-3 px-8 text-center">
+            <MessageCircle size={28} className="text-[#c99a5b]" />
+            <p className="text-sm text-slate-400">Continuing in the chat bubble, bottom-left ↓</p>
+          </div>
+        )}
       </ConciergeSection>
 
+      <Philosophy />
       <Testimonials />
-      <Footer />
+      <Footer onBook={goToBooking} />
 
       {/* ---------------------------------------------------------------
           Floating bubble: only rendered once the concierge section has
@@ -283,7 +379,7 @@ export default function LandingPage() {
                   >
                     <X size={11} />
                   </button>
-                  Need help? Click to book an appointment! ✨
+                  Need assistance? Tap to chat ✨
                 </motion.div>
               )}
             </AnimatePresence>
@@ -291,7 +387,7 @@ export default function LandingPage() {
             <button
               type="button"
               onClick={() => setIsDrawerOpen(true)}
-              aria-label="Open chat with Ava"
+              aria-label="Open concierge chat"
               className="relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-[#f0c9a0] to-[#d4a373] text-white shadow-2xl"
             >
               <span className="absolute inset-0 animate-ping rounded-full bg-[#f0c9a0]/60" />
@@ -303,9 +399,10 @@ export default function LandingPage() {
       </AnimatePresence>
 
       {/* ---------------------------------------------------------------
-          Slide-over drawer: reuses the SAME lifted `messages` state as the
-          inline panel, so the conversation continues seamlessly no matter
-          which surface the visitor is chatting from.
+          Slide-over drawer: renders the SAME ConciergeStepper, driven by
+          the SAME lifted step/messages/confirmedPatient state as the inline
+          section, so the visitor's conversation and progress carry over
+          exactly no matter which surface they're on.
       --------------------------------------------------------------- */}
       <AnimatePresence>
         {isDrawerOpen && (
@@ -324,26 +421,15 @@ export default function LandingPage() {
               transition={{ type: 'spring', stiffness: 300, damping: 32 }}
               className="fixed bottom-0 left-0 top-0 z-50 flex w-full max-w-sm flex-col bg-white shadow-2xl"
             >
-              <div className="flex items-center justify-between border-b border-rose-100 bg-gradient-to-r from-[#2b2620] to-[#443c33] px-5 py-4 text-white">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#f0c9a0] to-[#d4a373]">
-                    <Sparkles size={16} />
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold">Ava · Virtual Concierge</p>
-                    <p className="text-[11px] text-white/70">Glow Aesthetics & MedSpa</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsDrawerOpen(false)}
-                  aria-label="Close chat"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 hover:bg-white/20"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-              <ChatPanel {...chatPanelProps} variant="drawer" />
+              <button
+                type="button"
+                onClick={() => setIsDrawerOpen(false)}
+                aria-label="Close chat"
+                className="absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
+              >
+                <X size={16} />
+              </button>
+              {conciergeStepper}
             </motion.div>
           </>
         )}
@@ -352,76 +438,135 @@ export default function LandingPage() {
   );
 }
 
-function Header() {
+// A thin gradient bar pinned to the very top of the viewport whose width
+// tracks overall page scroll progress - a nod to the inspiration site's
+// scroll-progress dashes, implemented independently of the concierge
+// section's own IntersectionObserver so the two never interfere.
+function ScrollProgressBar() {
+  const { scrollYProgress } = useScroll();
+  const scaleX = useTransform(scrollYProgress, [0, 1], [0, 1]);
   return (
-    <header className="sticky top-0 z-40 border-b border-rose-100/60 bg-[#fdfaf6]/90 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-        <div className="flex items-center gap-2">
-          <Sparkles size={20} className="text-[#c99a5b]" />
-          <span className="text-lg font-semibold tracking-wide">Glow Aesthetics &amp; MedSpa</span>
+    <motion.div
+      style={{ scaleX }}
+      className="fixed left-0 top-0 z-50 h-[3px] w-full origin-left bg-gradient-to-r from-[#f0c9a0] via-[#d4a373] to-[#c99a5b]"
+    />
+  );
+}
+
+function Header({ onBook }) {
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    function onScroll() {
+      setScrolled(window.scrollY > 64);
+    }
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  return (
+    <header
+      className={`fixed inset-x-0 top-0 z-40 transition-colors duration-300 ${
+        scrolled ? 'border-b border-rose-100/60 bg-[#fdfaf6]/95 backdrop-blur-sm' : 'bg-transparent'
+      }`}
+    >
+      <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
+        <div className={`flex items-center gap-2 transition-colors ${scrolled ? 'text-[#2b2620]' : 'text-white'}`}>
+          <Sparkles size={18} className="text-[#d4a373]" />
+          <span className="font-display text-lg tracking-tight">GLOW</span>
         </div>
-        <a
-          href={BOOKING_URL}
-          className="rounded-full bg-[#2b2620] px-5 py-2 text-sm font-medium text-white transition hover:bg-[#443c33]"
+
+        <nav
+          className={`hidden items-center gap-8 text-xs font-semibold uppercase tracking-[0.2em] transition-colors md:flex ${
+            scrolled ? 'text-[#2b2620]/70' : 'text-white/80'
+          }`}
         >
-          Book Appointment
-        </a>
+          <a href="#treatments" className="transition hover:text-[#c99a5b]">
+            Treatments
+          </a>
+          <a href="#philosophy" className="transition hover:text-[#c99a5b]">
+            About
+          </a>
+          <a href="#reviews" className="transition hover:text-[#c99a5b]">
+            Reviews
+          </a>
+        </nav>
+
+        <button
+          type="button"
+          onClick={onBook}
+          className={`rounded-full px-5 py-2 text-xs font-semibold uppercase tracking-[0.1em] transition ${
+            scrolled ? 'bg-[#2b2620] text-white hover:bg-[#443c33]' : 'bg-white text-[#2b2620] hover:bg-white/90'
+          }`}
+        >
+          Book Now
+        </button>
       </div>
     </header>
   );
 }
 
-function Hero() {
-  return (
-    <section className="relative flex min-h-[92vh] items-center overflow-hidden">
-      <div className="pointer-events-none absolute -top-32 right-0 h-[32rem] w-[32rem] rounded-full bg-gradient-to-br from-rose-100 via-[#f6e3cf] to-transparent opacity-70 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-40 -left-20 h-[28rem] w-[28rem] rounded-full bg-gradient-to-tr from-[#f0c9a0]/40 to-transparent blur-3xl" />
+function Hero({ onBook }) {
+  const heroRef = useRef(null);
+  const { scrollYProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] });
+  const imageScale = useTransform(scrollYProgress, [0, 1], [1, 1.18]);
+  const imageY = useTransform(scrollYProgress, [0, 1], [0, 80]);
 
-      <div className="relative mx-auto max-w-4xl px-6 text-center">
-        <motion.p
+  return (
+    <section ref={heroRef} className="relative flex h-screen min-h-[640px] w-full items-end overflow-hidden">
+      <motion.img
+        style={{ scale: imageScale, y: imageY }}
+        src={IMG.hotStones}
+        alt="Hot stone spa treatment with orchids"
+        className="absolute inset-0 h-full w-full object-cover"
+      />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#2b2620]/85 via-[#2b2620]/25 to-[#2b2620]/50" />
+
+      <div className="relative z-10 w-full px-6 pb-16 pt-32 sm:px-10 sm:pb-20">
+        <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="mb-4 text-xs font-semibold uppercase tracking-[0.3em] text-[#c99a5b]"
+          className="mb-6 flex flex-wrap items-center gap-3 text-sm text-[#f0dcc0]"
         >
-          Luxury Medical Aesthetics
-        </motion.p>
+          <span>Your glow begins here. Welcome to Glow.</span>
+          <button type="button" onClick={onBook} className="underline decoration-[#d4a373] underline-offset-4 transition hover:text-white">
+            Book an Appointment
+          </button>
+        </motion.div>
+
         <motion.h1
-          initial={{ opacity: 0, y: 16 }}
+          initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
-          className="text-4xl font-semibold leading-tight tracking-tight text-[#2b2620] sm:text-6xl"
+          className="font-display text-[3.5rem] uppercase leading-[0.86] tracking-tight text-white sm:text-[8rem]"
         >
-          Reveal Your Natural Radiance
+          Glow
+          <br />
+          Medspa
         </motion.h1>
-        <motion.p
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-slate-500 sm:text-lg"
-        >
-          Personalized, physician-guided treatments in a serene, boutique setting — because confidence should feel
-          effortless.
-        </motion.p>
+
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.3 }}
-          className="mt-9"
+          className="mt-8 flex items-center gap-4"
         >
-          <a
-            href={BOOKING_URL}
-            className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#d4a373] to-[#c99a5b] px-8 py-3.5 text-sm font-semibold text-white shadow-lg shadow-[#d4a373]/30 transition hover:opacity-90"
+          <button
+            type="button"
+            onClick={onBook}
+            className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#d4a373] px-8 py-3.5 text-sm font-semibold text-white shadow-lg shadow-black/30 transition hover:opacity-90"
           >
             <CalendarCheck size={16} />
-            Book Appointment
-          </a>
+            Book Consultation
+          </button>
         </motion.div>
       </div>
 
       <motion.div
         animate={{ y: [0, 8, 0] }}
         transition={{ repeat: Infinity, duration: 1.8, ease: 'easeInOut' }}
-        className="absolute bottom-10 left-1/2 -translate-x-1/2 text-[#c99a5b]"
+        className="absolute right-8 top-28 z-10 text-white/70"
       >
         <ChevronDown size={26} />
       </motion.div>
@@ -429,35 +574,62 @@ function Hero() {
   );
 }
 
-function Treatments({ treatments }) {
+// Fun, energetic ticker of treatment keywords - an infinite CSS-driven
+// marquee (duplicated content + keyframe translate) rather than
+// scroll-jacking, so it never competes with the page's real scroll state.
+function Treatments({ treatments, onBook }) {
   return (
-    <section className="mx-auto max-w-6xl px-6 py-24">
-      <div className="mx-auto mb-14 max-w-xl text-center">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.3em] text-[#c99a5b]">Our Signature Menu</p>
-        <h2 className="text-3xl font-semibold text-[#2b2620] sm:text-4xl">Treatments &amp; Services</h2>
-      </div>
+    <section id="treatments" className="mx-auto max-w-6xl px-6 py-24">
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.5 }}
+        className="mx-auto mb-14 max-w-xl text-center"
+      >
+        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.3em] text-[#c99a5b]">
+          Scientific Rituals
+        </p>
+        <h2 className="font-display text-3xl uppercase tracking-tight text-[#2b2620] sm:text-4xl">
+          Treatments &amp; Rituals
+        </h2>
+      </motion.div>
 
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {treatments.map((treatment) => (
-          <div
+      <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
+        {treatments.map((treatment, i) => (
+          <motion.div
             key={treatment.title}
-            className="group flex flex-col rounded-3xl border border-rose-100 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-xl"
+            initial={{ opacity: 0, y: 32 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ delay: i * 0.1 }}
+            className="group relative flex flex-col overflow-hidden rounded-3xl border border-rose-100 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl"
           >
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#f6e3cf] to-[#f0c9a0]/60 text-[#a97c3f]">
-              <treatment.icon size={22} />
+            <div className="relative h-52 w-full overflow-hidden">
+              <img
+                src={treatment.image}
+                alt={treatment.title}
+                className="h-full w-full object-cover transition duration-500 group-hover:scale-110"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
+              <div className="absolute bottom-3 left-3 flex h-9 w-9 items-center justify-center rounded-xl bg-white/90 text-[#a97c3f] backdrop-blur">
+                <treatment.icon size={18} />
+              </div>
             </div>
-            <h3 className="text-lg font-semibold text-[#2b2620]">{treatment.title}</h3>
-            <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-500">{treatment.description}</p>
-            <div className="mt-5 flex items-center justify-between">
-              <span className="text-sm font-semibold text-[#a97c3f]">{treatment.price}</span>
-              <a
-                href={BOOKING_URL}
-                className="text-sm font-medium text-[#2b2620] underline decoration-[#d4a373] decoration-2 underline-offset-4 transition group-hover:text-[#a97c3f]"
-              >
-                Learn More
-              </a>
+            <div className="flex flex-1 flex-col p-7">
+              <h3 className="font-display text-lg uppercase tracking-tight text-[#2b2620]">{treatment.title}</h3>
+              <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-500">{treatment.description}</p>
+              <div className="mt-5 flex items-center justify-between">
+                <span className="text-sm font-semibold text-[#a97c3f]">{treatment.price}</span>
+                <button
+                  type="button"
+                  onClick={onBook}
+                  className="text-sm font-medium text-[#2b2620] underline decoration-[#d4a373] decoration-2 underline-offset-4 transition group-hover:text-[#a97c3f]"
+                >
+                  Book This Ritual
+                </button>
+              </div>
             </div>
-          </div>
+          </motion.div>
         ))}
       </div>
     </section>
@@ -467,38 +639,224 @@ function Treatments({ treatments }) {
 const ConciergeSection = forwardRef(function ConciergeSection({ children }, ref) {
   return (
     <section ref={ref} className="bg-gradient-to-b from-[#fdfaf6] to-[#f8ece0] px-6 py-24">
-      <div className="mx-auto max-w-2xl text-center">
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.5 }}
+        className="mx-auto max-w-2xl text-center"
+      >
         <p className="mb-2 text-xs font-semibold uppercase tracking-[0.3em] text-[#c99a5b]">Ask Us Anything</p>
-        <h2 className="text-3xl font-semibold text-[#2b2620] sm:text-4xl">Meet Your Virtual Concierge</h2>
+        <h2 className="font-display text-3xl uppercase tracking-tight text-[#2b2620] sm:text-4xl">
+          Meet Your Virtual Concierge
+        </h2>
         <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-slate-500">
-          Curious about a treatment or ready to book? Chat with Ava below — she's available around the clock.
+          Curious about a treatment or ready to book? Chat with Ava below — she's available around the clock, and
+          your conversation carries with you anywhere on the page.
         </p>
-      </div>
+      </motion.div>
 
-      <div className="mx-auto mt-10 max-w-lg overflow-hidden rounded-[28px] border border-rose-100 bg-white shadow-2xl shadow-rose-100/50">
-        {children}
+      <div className="mx-auto mt-10 flex max-w-3xl items-center justify-center gap-8">
+        <motion.img
+          initial={{ opacity: 0, x: -20, rotate: -4 }}
+          whileInView={{ opacity: 1, x: 0, rotate: -4 }}
+          viewport={{ once: true, amount: 0.4 }}
+          src={IMG.oilPour}
+          alt=""
+          className="hidden h-[420px] w-40 shrink-0 rounded-[28px] border-4 border-white object-cover shadow-xl lg:block"
+        />
+
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.3 }}
+          className="flex w-full max-w-lg flex-col overflow-hidden rounded-[28px] border border-rose-100 bg-white shadow-2xl shadow-rose-100/50"
+        >
+          {children}
+        </motion.div>
       </div>
     </section>
   );
 });
 
-function Testimonials() {
+// Split-screen "Philosophy & Scientific Proof" - a sticky left image stays
+// pinned via plain CSS `position: sticky` (robust, no scroll-jacking JS)
+// while editorial copy and stat callouts scroll past on the right.
+function Philosophy() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-24">
-      <div className="mx-auto mb-12 max-w-xl text-center">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.3em] text-[#c99a5b]">Client Love</p>
-        <h2 className="text-3xl font-semibold text-[#2b2620] sm:text-4xl">What Our Clients Say</h2>
+    <section id="philosophy" className="mx-auto max-w-6xl px-6 py-24">
+      <div className="grid grid-cols-1 gap-12 lg:grid-cols-2">
+        <div className="lg:sticky lg:top-24 lg:h-[560px]">
+          <motion.img
+            initial={{ opacity: 0, scale: 0.96 }}
+            whileInView={{ opacity: 1, scale: 1 }}
+            viewport={{ once: true, amount: 0.4 }}
+            src={IMG.dermaplaning}
+            alt="Clinical treatment in progress"
+            className="h-full w-full rounded-[32px] object-cover shadow-2xl"
+          />
+        </div>
+
+        <div className="flex flex-col justify-center gap-12 py-4">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.5 }}
+          >
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.3em] text-[#c99a5b]">Our Philosophy</p>
+            <h2 className="font-display text-3xl uppercase tracking-tight text-[#2b2620] sm:text-4xl">
+              Science-Led, Results You Can Feel
+            </h2>
+            <p className="mt-4 text-sm leading-relaxed text-slate-500 sm:text-base">
+              Every protocol at Glow is designed by physicians and refined by outcomes, not trends. We start with a
+              real consultation, build a plan around your goals, and measure success the way you do — in how you
+              feel when you look in the mirror.
+            </p>
+          </motion.div>
+
+          <div className="grid grid-cols-3 gap-4">
+            {PROOF_STATS.map((stat, i) => (
+              <motion.div
+                key={stat.label}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.5 }}
+                transition={{ delay: i * 0.1 }}
+                className="rounded-2xl border border-rose-100 bg-white p-5 text-center shadow-sm"
+              >
+                <p className="font-display text-2xl text-[#a97c3f] sm:text-3xl">{stat.value}</p>
+                <p className="mt-1 text-xs leading-snug text-slate-500">{stat.label}</p>
+              </motion.div>
+            ))}
+          </div>
+        </div>
       </div>
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-        {TESTIMONIALS.map((t) => (
-          <div key={t.name} className="rounded-3xl border border-rose-100 bg-white p-6 shadow-sm">
+    </section>
+  );
+}
+
+// The headline reads as one plain sentence until it scrolls into view, at
+// which point three accent phrases mount *inside* the sentence, slowly and
+// one after another. Every word is its own `layout`-animated span sharing a
+// LayoutGroup, so when an accent phrase appears the surrounding words
+// genuinely reflow to make room for it - the words visually "split apart"
+// rather than anything just fading in on top of fixed text. Mirrors the
+// reference site's "REAL {4.9★} RESULTS..." treatment, restyled in the
+// site's own cream/gold palette instead of black-and-white, and left as
+// plain colored text rather than boxed pills per feedback.
+function RevealWord({ children }) {
+  return (
+    <motion.span layout="position" className="inline-block text-3xl sm:text-4xl md:text-5xl">
+      {children}
+    </motion.span>
+  );
+}
+
+function RevealAccent({ icon, children }) {
+  return (
+    <motion.span
+      layout
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 14 }}
+      transition={{ duration: 0.6, ease: 'easeOut' }}
+      className="inline-flex items-center gap-1.5 align-middle text-base text-[#2b2620]"
+    >
+      {icon}
+      {children}
+    </motion.span>
+  );
+}
+
+// Each accent phrase is tied to its own slice of this section's scroll
+// progress (rather than a single "in view" trigger firing all three on a
+// timer), so the words genuinely split apart one at a time as you scroll -
+// and reverse again if you scroll back up.
+function RealResultsHeading() {
+  const ref = useRef(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start 0.9', 'end 0.35'] });
+
+  const [showRating, setShowRating] = useState(false);
+  const [showTreatments, setShowTreatments] = useState(false);
+  const [showGlow, setShowGlow] = useState(false);
+
+  useMotionValueEvent(scrollYProgress, 'change', (v) => {
+    setShowRating(v > 0.2);
+    setShowTreatments(v > 0.5);
+    setShowGlow(v > 0.8);
+  });
+
+  return (
+    <div ref={ref}>
+      <LayoutGroup>
+        <motion.h2
+          layout
+          transition={{ layout: { duration: 0.5, ease: 'easeInOut' } }}
+          className="mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-x-2.5 gap-y-3 px-6 text-center font-display uppercase leading-[1.15] tracking-tight text-[#2b2620]"
+        >
+          <RevealWord>Real</RevealWord>
+          <AnimatePresence>
+            {showRating && (
+              <RevealAccent key="rating">
+                4.9 <Star size={14} className="inline" fill="currentColor" strokeWidth={0} /> Rating
+              </RevealAccent>
+            )}
+          </AnimatePresence>
+          <RevealWord>Results,</RevealWord>
+          <RevealWord>No</RevealWord>
+          <RevealWord>Filters,</RevealWord>
+          <AnimatePresence>
+            {showTreatments && (
+              <RevealAccent key="reviews">500+ Treatments</RevealAccent>
+            )}
+          </AnimatePresence>
+          <RevealWord>No</RevealWord>
+          <RevealWord>Retouching,</RevealWord>
+          <RevealWord>Just</RevealWord>
+          <AnimatePresence>
+            {showGlow && (
+              <RevealAccent key="glow" icon={<Sparkles size={14} />}>
+                Natural Glow
+              </RevealAccent>
+            )}
+          </AnimatePresence>
+          <RevealWord>Real</RevealWord>
+          <RevealWord>People</RevealWord>
+        </motion.h2>
+      </LayoutGroup>
+    </div>
+  );
+}
+
+function Testimonials() {
+  const loop = [...TESTIMONIALS, ...TESTIMONIALS];
+  return (
+    <section id="reviews" className="overflow-hidden bg-[#f8ece0] py-24">
+      <motion.p
+        initial={{ opacity: 0, y: 16 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.5 }}
+        className="mb-3 text-center text-xs font-semibold uppercase tracking-[0.3em] text-[#c99a5b]"
+      >
+        Client Love
+      </motion.p>
+
+      <div className="mb-14">
+        <RealResultsHeading />
+      </div>
+
+      <div className="flex w-max animate-[marquee_36s_linear_infinite] gap-6 px-6">
+        {loop.map((t, i) => (
+          <div
+            key={`${t.name}-${i}`}
+            className="w-80 shrink-0 rounded-3xl border border-rose-100 bg-white p-6 shadow-sm"
+          >
             <div className="mb-3 flex gap-0.5 text-[#d4a373]">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Star key={i} size={14} fill="currentColor" strokeWidth={0} />
+              {Array.from({ length: 5 }).map((_, j) => (
+                <Star key={j} size={14} fill="currentColor" strokeWidth={0} />
               ))}
             </div>
             <p className="text-sm leading-relaxed text-slate-600">&ldquo;{t.quote}&rdquo;</p>
-            <p className="mt-4 text-sm font-semibold text-[#2b2620]">{t.name}</p>
+            <p className="mt-4 font-display text-xs uppercase tracking-wide text-[#2b2620]">{t.name}</p>
           </div>
         ))}
       </div>
@@ -506,18 +864,21 @@ function Testimonials() {
   );
 }
 
-function Footer() {
+function Footer({ onBook }) {
   return (
-    <footer className="bg-[#2b2620] px-6 py-16 text-white">
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 sm:grid-cols-3">
+    <footer className="relative overflow-hidden bg-[#2b2620] px-6 py-16 text-white">
+      <div className="absolute inset-0">
+        <img src={IMG.hotStones} alt="" className="h-full w-full object-cover opacity-[0.12]" />
+        <div className="absolute inset-0 bg-[#2b2620]" style={{ opacity: 0.85 }} />
+      </div>
+
+      <div className="relative mx-auto grid max-w-6xl grid-cols-1 gap-10 sm:grid-cols-3">
         <div>
           <div className="mb-3 flex items-center gap-2">
             <Sparkles size={18} className="text-[#d4a373]" />
-            <span className="font-semibold">Glow Aesthetics &amp; MedSpa</span>
+            <span className="font-display text-sm uppercase tracking-tight">Glow Aesthetics &amp; MedSpa</span>
           </div>
-          <p className="text-sm leading-relaxed text-white/60">
-            Boutique medical aesthetics, personalized to you.
-          </p>
+          <p className="text-sm leading-relaxed text-white/60">Boutique medical aesthetics, personalized to you.</p>
           <div className="mt-4 flex gap-3 text-white/60">
             <Instagram size={18} className="transition hover:text-white" />
             <Facebook size={18} className="transition hover:text-white" />
@@ -540,19 +901,23 @@ function Footer() {
             <Phone size={15} /> Contact
           </p>
           <p>(555) 010-0100</p>
-          <a href={BOOKING_URL} className="mt-4 inline-block rounded-full bg-white/10 px-5 py-2 font-medium text-white transition hover:bg-white/20">
-            Book Appointment
-          </a>
+          <button
+            type="button"
+            onClick={onBook}
+            className="mt-4 inline-block rounded-full bg-white/10 px-5 py-2 font-medium text-white transition hover:bg-white/20"
+          >
+            Book Consultation
+          </button>
         </div>
       </div>
-      <p className="mx-auto mt-12 max-w-6xl border-t border-white/10 pt-6 text-xs text-white/40">
+      <p className="relative mx-auto mt-12 max-w-6xl border-t border-white/10 pt-6 text-xs text-white/40">
         © {new Date().getFullYear()} Glow Aesthetics & MedSpa. All rights reserved.
       </p>
     </footer>
   );
 }
 
-function ChatPanel({ messages, input, setInput, isTyping, onSend, onBookingIntent, variant, suggestedPrompts }) {
+function ChatPanel({ messages, input, setInput, isTyping, onSend, onBookingIntent, suggestedPrompts }) {
   const scrollContainerRef = useRef(null);
 
   // Scroll only the messages container itself (never scrollIntoView, which
@@ -569,10 +934,8 @@ function ChatPanel({ messages, input, setInput, isTyping, onSend, onBookingInten
     onSend(input);
   }
 
-  const isDrawer = variant === 'drawer';
-
   return (
-    <div className={`flex min-h-0 flex-col ${isDrawer ? 'flex-1' : 'h-[520px]'}`}>
+    <div className="flex min-h-[420px] flex-1 flex-col">
       <div ref={scrollContainerRef} className="scrollbar-thin flex-1 space-y-3 overflow-y-auto px-4 py-4">
         {messages.map((m) => (
           <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>

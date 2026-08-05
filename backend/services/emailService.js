@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { EmailTemplate, DEFAULT_EMAIL_TEMPLATE } from '../models/index.js';
 
 let transporter = null;
 let transporterChecked = false;
@@ -59,6 +60,32 @@ function formatServiceList(interestedServices) {
   return interestedServices.map((s) => s.serviceName).join(', ');
 }
 
+function formatAppointmentDate(scheduledAt, timezone) {
+  if (!scheduledAt) return 'a time to be confirmed';
+  try {
+    return new Date(scheduledAt).toLocaleString('en-US', {
+      dateStyle: 'full',
+      timeStyle: 'short',
+      timeZone: timezone || 'UTC',
+    });
+  } catch {
+    return 'a time to be confirmed';
+  }
+}
+
+function renderTemplateString(template, replacements) {
+  return Object.entries(replacements).reduce(
+    (str, [key, value]) => str.split(`{{${key}}}`).join(value),
+    template
+  );
+}
+
+async function getWorkspaceEmailTemplate(workspaceId) {
+  if (!workspaceId) return DEFAULT_EMAIL_TEMPLATE;
+  const saved = await EmailTemplate.findOne({ workspaceId }).lean();
+  return saved || DEFAULT_EMAIL_TEMPLATE;
+}
+
 /**
  * Notifies clinic staff of a new lead. Sent to workspace.clinicSettings.notificationEmail
  * if configured; otherwise this is a silent no-op (logged) rather than a hard failure,
@@ -102,6 +129,11 @@ Stage: ${deal.stage}`;
 
 /**
  * Sends a confirmation email to the patient, if they provided an email address.
+ * Rendered from the workspace's customizable EmailTemplate (Marketing Hub ->
+ * Template Editor in the admin dashboard), falling back to DEFAULT_EMAIL_TEMPLATE
+ * if the clinic hasn't saved one yet. Reused both at intake time (deal.scheduledAt
+ * is still unset) and when a practitioner/time gets assigned to the lead, so the
+ * subject/body adapt automatically based on whether an appointment is booked.
  */
 export async function sendPatientConfirmationEmail({ workspace, patient, deal }) {
   if (!patient?.email) {
@@ -109,30 +141,43 @@ export async function sendPatientConfirmationEmail({ workspace, patient, deal })
   }
 
   const clinicName = workspace?.name || 'our clinic';
-  const servicesText = formatServiceList(deal.interestedServices);
-  const phone = workspace?.clinicSettings?.phone;
+  const template = await getWorkspaceEmailTemplate(workspace?._id);
+  const logoText = template.logoText || clinicName;
+  const appointmentDate = formatAppointmentDate(deal?.scheduledAt, workspace?.clinicSettings?.timezone);
 
-  const subject = `We received your request — ${clinicName}`;
-  const text = `Hi ${patient.firstName},
+  const bodyText = renderTemplateString(template.bodyTemplate || DEFAULT_EMAIL_TEMPLATE.bodyTemplate, {
+    patient_name: patient.firstName,
+    clinic_name: clinicName,
+    appointment_date: appointmentDate,
+  });
 
-Thanks for reaching out to ${clinicName}! We've received your details${
-    deal.interestedServices?.length ? ` and noted your interest in: ${servicesText}` : ''
-  }.
+  const ctaText = template.ctaText || DEFAULT_EMAIL_TEMPLATE.ctaText;
+  const ctaColor = template.ctaColor || DEFAULT_EMAIL_TEMPLATE.ctaColor;
+  const ctaUrl =
+    template.ctaUrl ||
+    (process.env.PUBLIC_APP_URL && workspace?.subdomain
+      ? `${process.env.PUBLIC_APP_URL}/book/${workspace.subdomain}`
+      : null);
 
-A member of our team will contact you shortly to confirm your appointment.
-${phone ? `\nQuestions in the meantime? Call us at ${phone}.` : ''}
+  const subject = deal?.scheduledAt
+    ? `Your appointment is scheduled — ${clinicName}`
+    : `We received your request — ${clinicName}`;
 
-- ${clinicName}`;
+  const text = `${bodyText}${ctaUrl ? `\n\n${ctaText}: ${ctaUrl}` : ''}\n\n- ${clinicName}`;
+
+  const ctaMarkup = ctaUrl
+    ? `<a href="${ctaUrl}" style="display: inline-block; background: ${ctaColor}; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 999px; font-size: 14px; font-weight: 600; font-family: Arial, sans-serif;">${ctaText}</a>`
+    : `<span style="display: inline-block; background: ${ctaColor}; color: #ffffff; padding: 12px 28px; border-radius: 999px; font-size: 14px; font-weight: 600; font-family: Arial, sans-serif;">${ctaText}</span>`;
 
   const html = `
-    <div style="font-family: sans-serif; color: #1e293b; max-width: 480px;">
-      <h2>Thanks, ${patient.firstName}!</h2>
-      <p>We've received your details${
-        deal.interestedServices?.length ? ` and noted your interest in <strong>${servicesText}</strong>` : ''
-      }.</p>
-      <p>A member of the ${clinicName} team will contact you shortly to confirm your appointment.</p>
-      ${phone ? `<p style="color: #64748b;">Questions in the meantime? Call us at ${phone}.</p>` : ''}
-      <p style="margin-top: 24px; color: #64748b;">— ${clinicName}</p>
+    <div style="font-family: Georgia, 'Times New Roman', serif; color: #1A1A1A; max-width: 480px; margin: 0 auto; border: 1px solid #EAE1CF; border-radius: 16px; overflow: hidden;">
+      <div style="background: #F9F6F0; text-align: center; padding: 24px 16px; font-size: 20px; font-weight: 600;">
+        ${logoText}
+      </div>
+      <div style="padding: 32px 28px; text-align: center;">
+        <p style="font-size: 15px; line-height: 1.6; white-space: pre-wrap; margin: 0 0 24px;">${bodyText}</p>
+        ${ctaMarkup}
+      </div>
     </div>
   `;
 

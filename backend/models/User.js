@@ -27,6 +27,7 @@ const userSchema = new Schema(
       required: true,
     },
     isActive: { type: Boolean, default: true },
+    branch: { type: String, trim: true, default: '' },
     phone: String,
     avatarUrl: String,
     lastLoginAt: Date,

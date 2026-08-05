@@ -55,6 +55,7 @@ const dealSchema = new Schema(
     estimatedValue: { type: Number, default: 0, min: 0 },
     notes: { type: String, default: '' },
     assignedTo: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    scheduledAt: { type: Date, default: null },
     lastContactedAt: Date,
     closedAt: Date,
   },

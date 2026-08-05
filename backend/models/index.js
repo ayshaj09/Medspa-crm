@@ -12,6 +12,7 @@ import IntakeForm from './IntakeForm.js';
 import RevenueAnalyticsCache from './RevenueAnalyticsCache.js';
 import Deal, { DEAL_STAGE_VALUES, DEAL_SOURCE_VALUES } from './Deal.js';
 import ChatbotConfig from './ChatbotConfig.js';
+import EmailTemplate, { DEFAULT_EMAIL_TEMPLATE } from './EmailTemplate.js';
 
 export {
   Workspace,
@@ -28,6 +29,7 @@ export {
   RevenueAnalyticsCache,
   Deal,
   ChatbotConfig,
+  EmailTemplate,
   // enum helpers
   USER_ROLES,
   APPOINTMENT_STATUS_VALUES,
@@ -36,6 +38,7 @@ export {
   MARKETING_TRIGGER_EVENTS,
   DEAL_STAGE_VALUES,
   DEAL_SOURCE_VALUES,
+  DEFAULT_EMAIL_TEMPLATE,
 };
 
 export default {
@@ -53,4 +56,5 @@ export default {
   RevenueAnalyticsCache,
   Deal,
   ChatbotConfig,
+  EmailTemplate,
 };

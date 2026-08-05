@@ -5,6 +5,7 @@ export default {
     extend: {
       fontFamily: {
         sans: ['"Inter"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['"Archivo Black"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       keyframes: {
         'slide-up': {

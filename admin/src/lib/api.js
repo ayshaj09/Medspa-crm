@@ -1,0 +1,107 @@
+import axios from 'axios';
+import { getToken } from './auth.js';
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+
+const client = axios.create({
+  baseURL: `${API_BASE_URL}/api/admin`,
+  headers: { 'Content-Type': 'application/json' },
+  timeout: 20000,
+});
+
+client.interceptors.request.use((config) => {
+  const token = getToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+function extractErrorMessage(error, fallback) {
+  const data = error?.response?.data;
+  if (data?.details?.length) return `${data.error} (${data.details.join(', ')})`;
+  return data?.error || error?.message || fallback;
+}
+
+export async function login(email, password) {
+  try {
+    const { data } = await client.post('/auth/login', { email, password });
+    return data;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to sign in.'));
+  }
+}
+
+export async function fetchLeads() {
+  try {
+    const { data } = await client.get('/leads');
+    return data.leads;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to load leads.'));
+  }
+}
+
+export async function updateLead(id, updates) {
+  try {
+    const { data } = await client.patch(`/leads/${id}`, updates);
+    return data.lead;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to update this lead.'));
+  }
+}
+
+export async function fetchPractitioners() {
+  try {
+    const { data } = await client.get('/practitioners');
+    return data.practitioners;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to load practitioners.'));
+  }
+}
+
+export async function fetchEmailTemplate() {
+  try {
+    const { data } = await client.get('/email-template');
+    return data.template;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to load the email template.'));
+  }
+}
+
+export async function saveEmailTemplate(template) {
+  try {
+    const { data } = await client.put('/email-template', template);
+    return data.template;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to save the email template.'));
+  }
+}
+
+export async function fetchUsers() {
+  try {
+    const { data } = await client.get('/users');
+    return data.users;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to load users.'));
+  }
+}
+
+export async function createInternalUser(payload) {
+  try {
+    const { data } = await client.post('/users', payload);
+    return data.user;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to create this user.'));
+  }
+}
+
+export async function setUserActive(id, isActive) {
+  try {
+    const { data } = await client.patch(`/users/${id}/active`, { isActive });
+    return data.user;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to update this user.'));
+  }
+}
+
+export default client;
