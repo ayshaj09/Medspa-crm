@@ -109,6 +109,42 @@ export async function fetchPractitioners() {
   }
 }
 
+export async function setPractitionerDutyStatus(id, payload) {
+  try {
+    const { data } = await client.patch(`/practitioners/${id}/duty-status`, payload);
+    return data.practitioner;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to update duty status.'));
+  }
+}
+
+export async function fetchTodaysSchedule() {
+  try {
+    const { data } = await client.get('/front-desk/schedule');
+    return data.schedule;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, "Unable to load today's schedule."));
+  }
+}
+
+export async function updateVisitStatus(id, visitStatus) {
+  try {
+    const { data } = await client.patch(`/front-desk/schedule/${id}/visit-status`, { visitStatus });
+    return data.lead;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to update visit status.'));
+  }
+}
+
+export async function registerWalkIn(payload) {
+  try {
+    const { data } = await client.post('/front-desk/walk-in', payload);
+    return data.lead;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to register this walk-in.'));
+  }
+}
+
 export async function fetchEmailTemplate() {
   try {
     const { data } = await client.get('/email-template');

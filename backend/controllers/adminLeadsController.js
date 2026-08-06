@@ -5,7 +5,7 @@ import { Deal, User, Service, DEAL_STAGE_VALUES } from '../models/index.js';
 import { sendPatientConfirmationEmail, notifyProcedureCompleted } from '../services/emailService.js';
 import { UPLOADS_DIR } from '../middleware/upload.js';
 
-function toLead(deal) {
+export function toLead(deal) {
   const patient = deal.patientId;
   const assignedTo = deal.assignedTo;
   return {
@@ -18,6 +18,7 @@ function toLead(deal) {
     source: deal.source,
     createdAt: deal.createdAt,
     scheduledAt: deal.scheduledAt || null,
+    visitStatus: deal.visitStatus || 'scheduled',
     assignedTo: assignedTo ? { id: assignedTo._id.toString(), name: assignedTo.name } : null,
     interestedServices: deal.interestedServices || [],
     performedServices: (deal.performedServices || []).map((s) => ({

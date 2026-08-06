@@ -19,6 +19,12 @@ const DEAL_SOURCES = [
   'walk_in',
 ];
 
+// Day-of-visit workflow for the front desk (check-in, in-treatment,
+// completed, no-show) - distinct from `stage`, which tracks CRM pipeline
+// progress rather than what's happening with a patient physically in-clinic
+// today.
+const VISIT_STATUSES = ['scheduled', 'checked_in', 'in_treatment', 'completed', 'no_show'];
+
 const beforeAfterImageSchema = new Schema({
   url: { type: String, required: true },
   type: { type: String, enum: ['before', 'after'], required: true },
@@ -72,6 +78,11 @@ const dealSchema = new Schema(
     notes: { type: String, default: '' },
     assignedTo: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     scheduledAt: { type: Date, default: null },
+    visitStatus: {
+      type: String,
+      enum: VISIT_STATUSES,
+      default: 'scheduled',
+    },
     beforeAfterImages: [beforeAfterImageSchema],
     procedureNotes: { type: String, default: '' },
     procedureCompletedAt: { type: Date, default: null },
@@ -92,4 +103,5 @@ dealSchema.index({ workspaceId: 1, isArchived: 1 });
 
 export const DEAL_STAGE_VALUES = DEAL_STAGES;
 export const DEAL_SOURCE_VALUES = DEAL_SOURCES;
+export const VISIT_STATUS_VALUES = VISIT_STATUSES;
 export default mongoose.model('Deal', dealSchema);

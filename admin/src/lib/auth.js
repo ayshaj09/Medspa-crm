@@ -33,10 +33,12 @@ export function clearSession() {
   window.sessionStorage.removeItem(USER_KEY);
 }
 
-// Practitioners land on their own single-purpose dashboard; every other
-// role gets the full admin dashboard.
+// Practitioners and receptionists each get their own dedicated, restricted
+// portal; everyone else (owner/admin) gets the full admin dashboard.
 export function getHomeRouteForRole(role) {
-  return role === 'practitioner' ? '/practitioner' : '/admin/dashboard';
+  if (role === 'practitioner') return '/practitioner';
+  if (role === 'receptionist') return '/front-desk';
+  return '/admin/dashboard';
 }
 
 export default { setSession, getToken, getUser, clearSession, getHomeRouteForRole };

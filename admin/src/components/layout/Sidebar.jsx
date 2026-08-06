@@ -9,10 +9,12 @@ import {
   ChevronsRight,
   Sparkles,
   Tag,
+  ClipboardList,
 } from 'lucide-react';
 
 const NAV_ITEMS = [
   { to: '/admin/dashboard', label: 'Overview', icon: LayoutDashboard },
+  { to: '/admin/front-desk', label: 'Front Desk', icon: ClipboardList },
   { to: '/admin/leads', label: 'Leads Pipeline', icon: Target },
   { to: '/admin/invoices', label: 'Invoices', icon: Receipt },
   { to: '/admin/services', label: 'Services', icon: Tag },

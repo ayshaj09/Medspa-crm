@@ -1,5 +1,5 @@
 import Workspace from './Workspace.js';
-import User, { USER_ROLES } from './User.js';
+import User, { USER_ROLES, DUTY_STATUS_VALUES } from './User.js';
 import Patient from './Patient.js';
 import Service from './Service.js';
 import Appointment, { APPOINTMENT_STATUS_VALUES } from './Appointment.js';
@@ -10,7 +10,7 @@ import MailboxConfig from './MailboxConfig.js';
 import MarketingSequence, { MARKETING_TRIGGER_EVENTS } from './MarketingSequence.js';
 import IntakeForm from './IntakeForm.js';
 import RevenueAnalyticsCache from './RevenueAnalyticsCache.js';
-import Deal, { DEAL_STAGE_VALUES, DEAL_SOURCE_VALUES } from './Deal.js';
+import Deal, { DEAL_STAGE_VALUES, DEAL_SOURCE_VALUES, VISIT_STATUS_VALUES } from './Deal.js';
 import ChatbotConfig from './ChatbotConfig.js';
 import EmailTemplate, { DEFAULT_EMAIL_TEMPLATE } from './EmailTemplate.js';
 import CampaignTemplate, { CAMPAIGN_TEMPLATE_CATEGORY_VALUES } from './CampaignTemplate.js';
@@ -47,6 +47,8 @@ export {
   DEFAULT_EMAIL_TEMPLATE,
   CAMPAIGN_TEMPLATE_CATEGORY_VALUES,
   CAMPAIGN_STATUS_VALUES,
+  VISIT_STATUS_VALUES,
+  DUTY_STATUS_VALUES,
 };
 
 export default {

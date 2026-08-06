@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 const { Schema } = mongoose;
 
 const ROLES = ['owner', 'admin', 'practitioner', 'receptionist'];
+const DUTY_STATUSES = ['available', 'in_treatment', 'on_break'];
 
 const userSchema = new Schema(
   {
@@ -31,6 +32,14 @@ const userSchema = new Schema(
     phone: String,
     avatarUrl: String,
     lastLoginAt: Date,
+    // Front desk's live duty board - who's on shift and where, for today.
+    // Not historical (no log of past shifts), just current status.
+    dutyStatus: {
+      type: String,
+      enum: DUTY_STATUSES,
+      default: 'available',
+    },
+    assignedRoom: { type: String, trim: true, default: '' },
     // Practitioner-specific scheduling attributes
     workingHours: [
       {
@@ -48,4 +57,5 @@ userSchema.index({ workspaceId: 1, email: 1 }, { unique: true });
 userSchema.index({ workspaceId: 1, role: 1 });
 
 export const USER_ROLES = ROLES;
+export const DUTY_STATUS_VALUES = DUTY_STATUSES;
 export default mongoose.model('User', userSchema);
