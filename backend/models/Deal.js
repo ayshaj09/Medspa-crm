@@ -59,6 +59,15 @@ const dealSchema = new Schema(
         serviceName: { type: String, required: true, trim: true },
       },
     ],
+    // What the practitioner actually performed, filled in when marking the
+    // procedure complete - distinct from interestedServices (what the
+    // patient asked about at intake). This is what front desk should bill.
+    performedServices: [
+      {
+        serviceId: { type: Schema.Types.ObjectId, ref: 'Service', default: null },
+        serviceName: { type: String, required: true, trim: true },
+      },
+    ],
     estimatedValue: { type: Number, default: 0, min: 0 },
     notes: { type: String, default: '' },
     assignedTo: { type: Schema.Types.ObjectId, ref: 'User', default: null },
@@ -68,12 +77,18 @@ const dealSchema = new Schema(
     procedureCompletedAt: { type: Date, default: null },
     lastContactedAt: Date,
     closedAt: Date,
+    // Independent of stage - a lead can be archived at any stage (won,
+    // lost, or otherwise) to clear it out of the active pipeline views
+    // without deleting its history.
+    isArchived: { type: Boolean, default: false },
+    archivedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
 
 dealSchema.index({ workspaceId: 1, stage: 1, createdAt: -1 });
 dealSchema.index({ workspaceId: 1, patientId: 1 });
+dealSchema.index({ workspaceId: 1, isArchived: 1 });
 
 export const DEAL_STAGE_VALUES = DEAL_STAGES;
 export const DEAL_SOURCE_VALUES = DEAL_SOURCES;

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { Invoice, PaymentTransaction, Patient, Deal, PAYMENT_METHOD_VALUES } from '../models/index.js';
+import { createInvoiceCheckoutSession } from '../services/stripeService.js';
 
 function toPublicInvoice(invoice) {
   const patient = invoice.patientId;
@@ -42,23 +43,38 @@ export async function listInvoices(req, res, next) {
 
 /**
  * POST /api/admin/invoices
- * Body: { patientId, dealId?, description, quantity?, unitPrice, dueDate?, notes? }
- * Kept to a single line item for now - matches what the UI collects. If the
- * lead has procedureCompletedAt set, this is how the front desk turns it
- * into a real invoice (dealId links back so it drops off the "ready to
- * invoice" list).
+ * Body: { patientId, dealId?, lineItems: [{ serviceId?, description, quantity?, unitPrice }], dueDate?, notes? }
+ * Accepts multiple line items so a single invoice can bill several
+ * treatments at once. If the lead has procedureCompletedAt set, this is how
+ * the front desk turns it into a real invoice (dealId links back so it drops
+ * off the "ready to invoice" list).
  */
 export async function createInvoice(req, res, next) {
   try {
-    const { patientId, dealId, description, dueDate, notes } = req.body || {};
-    const quantity = Number(req.body?.quantity) || 1;
-    const unitPrice = Number(req.body?.unitPrice);
+    const { patientId, dealId, dueDate, notes } = req.body || {};
+    const rawLineItems = Array.isArray(req.body?.lineItems) ? req.body.lineItems : [];
 
     const errors = [];
     if (!patientId || !mongoose.isValidObjectId(patientId)) errors.push('a valid patientId is required');
-    if (!description || !description.toString().trim()) errors.push('description is required');
-    if (!Number.isFinite(unitPrice) || unitPrice < 0) errors.push('unitPrice must be a non-negative number');
     if (dealId && !mongoose.isValidObjectId(dealId)) errors.push('dealId is invalid');
+    if (rawLineItems.length === 0) errors.push('at least one line item is required');
+
+    const lineItems = [];
+    rawLineItems.forEach((item, i) => {
+      const description = (item?.description || '').toString().trim();
+      const quantity = Number(item?.quantity) || 1;
+      const unitPrice = Number(item?.unitPrice);
+      const serviceId = item?.serviceId && mongoose.isValidObjectId(item.serviceId) ? item.serviceId : undefined;
+
+      if (!description) errors.push(`line item ${i + 1}: description is required`);
+      if (!Number.isFinite(unitPrice) || unitPrice < 0) errors.push(`line item ${i + 1}: unitPrice must be a non-negative number`);
+      if (!Number.isInteger(quantity) || quantity < 1) errors.push(`line item ${i + 1}: quantity must be a whole number of at least 1`);
+
+      if (description && Number.isFinite(unitPrice) && unitPrice >= 0 && Number.isInteger(quantity) && quantity >= 1) {
+        lineItems.push({ serviceId, description, quantity, unitPrice, total: Math.round(quantity * unitPrice * 100) / 100 });
+      }
+    });
+
     if (errors.length) {
       return res.status(400).json({ error: 'Invalid invoice submission', details: errors });
     }
@@ -75,13 +91,13 @@ export async function createInvoice(req, res, next) {
       }
     }
 
-    const totalAmount = Math.round(quantity * unitPrice * 100) / 100;
+    const totalAmount = Math.round(lineItems.reduce((sum, li) => sum + li.total, 0) * 100) / 100;
 
     const invoice = await Invoice.create({
       workspaceId: req.workspaceId,
       patientId,
       dealId: dealId || null,
-      lineItems: [{ description: description.toString().trim(), quantity, unitPrice, total: totalAmount }],
+      lineItems,
       totalAmount,
       balanceDue: totalAmount,
       dueDate: dueDate || null,
@@ -149,4 +165,45 @@ export async function recordPayment(req, res, next) {
   }
 }
 
-export default { listInvoices, createInvoice, recordPayment };
+/**
+ * POST /api/admin/invoices/:id/checkout-session
+ * Creates a Stripe Checkout Session for the invoice's outstanding balance
+ * and returns its hosted URL. The invoice itself isn't marked paid here -
+ * that happens when the Stripe webhook receives checkout.session.completed.
+ */
+export async function createCheckoutSession(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ error: 'Invalid invoice id' });
+    }
+
+    const invoice = await Invoice.findOne({ _id: id, workspaceId: req.workspaceId }).populate(
+      'patientId',
+      'firstName lastName email'
+    );
+
+    if (!invoice) {
+      return res.status(404).json({ error: 'Invoice not found' });
+    }
+
+    if (invoice.balanceDue <= 0) {
+      return res.status(400).json({ error: 'This invoice has no outstanding balance' });
+    }
+
+    const session = await createInvoiceCheckoutSession({
+      invoice,
+      patient: invoice.patientId,
+      workspace: req.workspace,
+    });
+
+    return res.json({ url: session.url });
+  } catch (err) {
+    if (err.message === 'STRIPE_SECRET_KEY is not set') {
+      return res.status(503).json({ error: 'Stripe is not configured for this server' });
+    }
+    return next(err);
+  }
+}
+
+export default { listInvoices, createInvoice, recordPayment, createCheckoutSession };

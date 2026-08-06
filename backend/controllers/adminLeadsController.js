@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import mongoose from 'mongoose';
-import { Deal, User, DEAL_STAGE_VALUES } from '../models/index.js';
+import { Deal, User, Service, DEAL_STAGE_VALUES } from '../models/index.js';
 import { sendPatientConfirmationEmail, notifyProcedureCompleted } from '../services/emailService.js';
 import { UPLOADS_DIR } from '../middleware/upload.js';
 
@@ -20,6 +20,10 @@ function toLead(deal) {
     scheduledAt: deal.scheduledAt || null,
     assignedTo: assignedTo ? { id: assignedTo._id.toString(), name: assignedTo.name } : null,
     interestedServices: deal.interestedServices || [],
+    performedServices: (deal.performedServices || []).map((s) => ({
+      serviceId: s.serviceId ? s.serviceId.toString() : null,
+      serviceName: s.serviceName,
+    })),
     notes: deal.notes || '',
     intake: patient?.medicalHistoryNotes
       ? {
@@ -37,6 +41,8 @@ function toLead(deal) {
     })),
     procedureNotes: deal.procedureNotes || '',
     procedureCompletedAt: deal.procedureCompletedAt || null,
+    isArchived: deal.isArchived || false,
+    archivedAt: deal.archivedAt || null,
   };
 }
 
@@ -71,10 +77,10 @@ export async function listLeads(req, res, next) {
 
 /**
  * PATCH /api/admin/leads/:id
- * Body: { assignedTo?, scheduledAt?, stage? }
+ * Body: { assignedTo?, scheduledAt?, stage?, isArchived? }
  * assignedTo/scheduledAt are front-desk/admin actions (who's seeing the
- * patient and when). stage can be updated by admins on any lead, or by a
- * practitioner only on their own assigned lead.
+ * patient and when). stage and isArchived can be updated by admins on any
+ * lead, or by a practitioner only on their own assigned lead.
  */
 export async function updateLead(req, res, next) {
   try {
@@ -147,6 +153,12 @@ export async function updateLead(req, res, next) {
       deal.stage = req.body.stage;
     }
 
+    if ('isArchived' in req.body) {
+      const isArchived = Boolean(req.body.isArchived);
+      deal.isArchived = isArchived;
+      deal.archivedAt = isArchived ? new Date() : null;
+    }
+
     await deal.save();
     await deal.populate('assignedTo', 'name');
 
@@ -164,16 +176,27 @@ export async function updateLead(req, res, next) {
 
 /**
  * PATCH /api/admin/leads/:id/procedure
- * Body: { procedureNotes? }
+ * Body: { procedureNotes?, performedServices: [serviceId, ...] }
  * Marks the procedure complete (sets procedureCompletedAt) and notifies the
  * clinic's notification email so front desk/admin knows to create an invoice.
- * Practitioners can only do this for their own assigned lead.
+ * performedServices is required - it's what front desk bills off of, so it
+ * has to be filled in by the practitioner before the lead can be marked
+ * done, not left to whoever creates the invoice later. Practitioners can
+ * only do this for their own assigned lead.
  */
 export async function markProcedureComplete(req, res, next) {
   try {
     const { id } = req.params;
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({ error: 'Invalid lead id' });
+    }
+
+    const performedServiceIds = Array.isArray(req.body?.performedServices) ? req.body.performedServices : [];
+    if (performedServiceIds.length === 0) {
+      return res.status(400).json({ error: 'Select at least one procedure that was performed' });
+    }
+    if (performedServiceIds.some((sid) => !mongoose.isValidObjectId(sid))) {
+      return res.status(400).json({ error: 'performedServices must contain valid service ids' });
     }
 
     const deal = await Deal.findOne({ _id: id, workspaceId: req.workspaceId }).populate(
@@ -188,6 +211,17 @@ export async function markProcedureComplete(req, res, next) {
     if (!isPractitionerOwnLead(req, deal)) {
       return res.status(403).json({ error: 'You can only update your own assigned leads' });
     }
+
+    const matchedServices = await Service.find({
+      _id: { $in: performedServiceIds },
+      workspaceId: req.workspaceId,
+    }).select('serviceName');
+
+    if (matchedServices.length !== new Set(performedServiceIds).size) {
+      return res.status(400).json({ error: 'One or more selected services were not found in this workspace' });
+    }
+
+    deal.performedServices = matchedServices.map((s) => ({ serviceId: s._id, serviceName: s.serviceName }));
 
     if (req.body?.procedureNotes !== undefined) {
       deal.procedureNotes = req.body.procedureNotes.toString().slice(0, 5000);

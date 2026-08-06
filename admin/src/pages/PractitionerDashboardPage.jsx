@@ -9,10 +9,20 @@ import {
   Trash2,
   CheckCircle2,
   CalendarClock,
+  Archive,
+  ArchiveRestore,
 } from 'lucide-react';
 import Badge from '../components/ui/Badge.jsx';
 import Drawer from '../components/ui/Drawer.jsx';
-import { API_BASE_URL, fetchLeads, updateLead, markProcedureComplete, uploadLeadImage, deleteLeadImage } from '../lib/api.js';
+import {
+  API_BASE_URL,
+  fetchLeads,
+  fetchServices,
+  updateLead,
+  markProcedureComplete,
+  uploadLeadImage,
+  deleteLeadImage,
+} from '../lib/api.js';
 import { LEAD_STAGES, STAGE_LABELS, STAGE_TONE } from '../lib/leadStages.js';
 
 function formatDateTime(value) {
@@ -22,12 +32,16 @@ function formatDateTime(value) {
 
 export default function PractitionerDashboardPage() {
   const [leads, setLeads] = useState([]);
+  const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeLeadId, setActiveLeadId] = useState(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const [archivingId, setArchivingId] = useState(null);
 
   const [savingStage, setSavingStage] = useState(false);
   const [procedureNotes, setProcedureNotes] = useState('');
+  const [performedServiceIds, setPerformedServiceIds] = useState([]);
   const [savingProcedure, setSavingProcedure] = useState(false);
   const [procedureSaved, setProcedureSaved] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -39,9 +53,11 @@ export default function PractitionerDashboardPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchLeads()
-      .then((data) => {
-        if (!cancelled) setLeads(data);
+    Promise.all([fetchLeads(), fetchServices()])
+      .then(([leadsData, servicesData]) => {
+        if (cancelled) return;
+        setLeads(leadsData);
+        setServices(servicesData);
       })
       .catch((err) => {
         if (!cancelled) setError(err.message);
@@ -54,18 +70,46 @@ export default function PractitionerDashboardPage() {
     };
   }, []);
 
+  const activeServices = useMemo(() => services.filter((s) => s.isActive), [services]);
+
+  const archivedCount = useMemo(() => leads.filter((l) => l.isArchived).length, [leads]);
+  const visibleLeads = useMemo(
+    () => leads.filter((l) => Boolean(l.isArchived) === showArchived),
+    [leads, showArchived]
+  );
+
   const activeLead = useMemo(() => leads.find((l) => l.id === activeLeadId) || null, [leads, activeLeadId]);
 
   useEffect(() => {
     if (activeLead) {
       setProcedureNotes(activeLead.procedureNotes || '');
+      setPerformedServiceIds((activeLead.performedServices || []).map((s) => s.serviceId).filter(Boolean));
       setProcedureSaved(false);
       setActionError('');
     }
   }, [activeLead?.id]);
 
+  function togglePerformedService(serviceId) {
+    setPerformedServiceIds((prev) =>
+      prev.includes(serviceId) ? prev.filter((id) => id !== serviceId) : [...prev, serviceId]
+    );
+  }
+
   function applyLeadUpdate(updated) {
     setLeads((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+  }
+
+  async function handleArchiveToggle(lead) {
+    setArchivingId(lead.id);
+    setActionError('');
+    try {
+      const updated = await updateLead(lead.id, { isArchived: !lead.isArchived });
+      applyLeadUpdate(updated);
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setArchivingId(null);
+    }
   }
 
   async function handleStageChange(e) {
@@ -82,10 +126,17 @@ export default function PractitionerDashboardPage() {
   }
 
   async function handleMarkComplete() {
+    if (performedServiceIds.length === 0) {
+      setActionError('Select at least one procedure that was performed.');
+      return;
+    }
     setSavingProcedure(true);
     setActionError('');
     try {
-      const updated = await markProcedureComplete(activeLead.id, procedureNotes);
+      const updated = await markProcedureComplete(activeLead.id, {
+        procedureNotes,
+        performedServices: performedServiceIds,
+      });
       applyLeadUpdate(updated);
       setProcedureSaved(true);
       setTimeout(() => setProcedureSaved(false), 2500);
@@ -125,6 +176,19 @@ export default function PractitionerDashboardPage() {
 
   return (
     <div className="space-y-5">
+      <div className="flex justify-end">
+        <button
+          onClick={() => setShowArchived((v) => !v)}
+          className={`flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition ${
+            showArchived
+              ? 'border-ink bg-ink text-white'
+              : 'border-champagne-300 bg-white/70 text-ink-600 hover:bg-champagne-100'
+          }`}
+        >
+          <Archive size={15} /> {showArchived ? 'Viewing Archived' : `Archived (${archivedCount})`}
+        </button>
+      </div>
+
       {loading && (
         <div className="glass-card flex items-center justify-center gap-2 py-16 text-sm text-ink-400">
           <Loader2 size={16} className="animate-spin" /> Loading your patients…
@@ -144,10 +208,11 @@ export default function PractitionerDashboardPage() {
                 <th className="px-5 py-3 font-medium">Status</th>
                 <th className="px-5 py-3 font-medium">Scheduled</th>
                 <th className="px-5 py-3 font-medium">Procedure</th>
+                <th className="px-5 py-3 font-medium"></th>
               </tr>
             </thead>
             <tbody>
-              {leads.map((lead) => (
+              {visibleLeads.map((lead) => (
                 <tr
                   key={lead.id}
                   onClick={() => setActiveLeadId(lead.id)}
@@ -167,12 +232,25 @@ export default function PractitionerDashboardPage() {
                       <span className="text-xs text-ink-400">Pending</span>
                     )}
                   </td>
+                  <td className="px-5 py-3.5">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleArchiveToggle(lead);
+                      }}
+                      disabled={archivingId === lead.id}
+                      title={lead.isArchived ? 'Unarchive' : 'Archive'}
+                      className="flex items-center gap-1.5 rounded-lg border border-champagne-300 px-2.5 py-1.5 text-xs font-medium text-ink-600 transition hover:border-rosegold-400 hover:text-rosegold-700 disabled:opacity-60"
+                    >
+                      {lead.isArchived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                    </button>
+                  </td>
                 </tr>
               ))}
-              {leads.length === 0 && (
+              {visibleLeads.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-5 py-8 text-center text-ink-400">
-                    No patients assigned to you yet.
+                  <td colSpan={5} className="px-5 py-8 text-center text-ink-400">
+                    {showArchived ? 'No archived patients.' : 'No patients assigned to you yet.'}
                   </td>
                 </tr>
               )}
@@ -185,7 +263,20 @@ export default function PractitionerDashboardPage() {
         {activeLead && (
           <div className="space-y-6">
             <div>
-              <Badge tone={STAGE_TONE[activeLead.status]}>{STAGE_LABELS[activeLead.status] || activeLead.status}</Badge>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Badge tone={STAGE_TONE[activeLead.status]}>{STAGE_LABELS[activeLead.status] || activeLead.status}</Badge>
+                  {activeLead.isArchived && <Badge tone="neutral">Archived</Badge>}
+                </div>
+                <button
+                  onClick={() => handleArchiveToggle(activeLead)}
+                  disabled={archivingId === activeLead.id}
+                  className="flex items-center gap-1.5 rounded-lg border border-champagne-300 px-3 py-1.5 text-xs font-medium text-ink-600 transition hover:border-rosegold-400 hover:text-rosegold-700 disabled:opacity-60"
+                >
+                  {activeLead.isArchived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                  {activeLead.isArchived ? 'Unarchive' : 'Archive'}
+                </button>
+              </div>
               <div className="mt-3 space-y-1.5 text-sm text-ink-600">
                 <p className="flex items-center gap-2">
                   <Mail size={14} className="text-ink-300" /> {activeLead.email || 'No email on file'}
@@ -297,8 +388,28 @@ export default function PractitionerDashboardPage() {
 
             <div>
               <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink">
-                <StickyNote size={15} /> Procedure Notes
+                <StickyNote size={15} /> Procedures Performed
               </h3>
+              {activeServices.length > 0 ? (
+                <div className="space-y-1.5 rounded-xl border border-champagne-300 bg-white/70 p-3">
+                  {activeServices.map((s) => (
+                    <label key={s.id} className="flex items-center gap-2 text-sm text-ink-600">
+                      <input
+                        type="checkbox"
+                        checked={performedServiceIds.includes(s.id)}
+                        onChange={() => togglePerformedService(s.id)}
+                        className="h-4 w-4 rounded border-champagne-300 text-rosegold-500 focus:ring-rosegold-200"
+                      />
+                      {s.name} <span className="text-xs text-ink-300">(${s.price.toLocaleString()})</span>
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-ink-400">
+                  No services set up yet — ask an admin to add some under Services.
+                </p>
+              )}
+              <p className="mb-1.5 mt-3 text-sm font-medium text-ink-600">Notes</p>
               <textarea
                 rows={3}
                 value={procedureNotes}
@@ -312,14 +423,14 @@ export default function PractitionerDashboardPage() {
               )}
               <button
                 onClick={handleMarkComplete}
-                disabled={savingProcedure}
+                disabled={savingProcedure || performedServiceIds.length === 0}
                 className="mt-2 flex items-center gap-1.5 rounded-xl bg-ink px-4 py-2.5 text-sm font-medium text-white transition hover:bg-ink-600 disabled:opacity-60"
               >
                 {procedureSaved ? <CheckCircle2 size={15} /> : null}
                 {savingProcedure ? 'Saving…' : procedureSaved ? 'Saved — admin notified' : 'Mark Procedure Complete'}
               </button>
               <p className="mt-1.5 text-xs text-ink-400">
-                This notifies the clinic so they can create an invoice.
+                Select at least one procedure. This notifies the clinic so they can create an invoice.
               </p>
             </div>
 

@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { getToken } from './auth.js';
+import { getToken, clearSession } from './auth.js';
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
@@ -16,6 +16,20 @@ client.interceptors.request.use((config) => {
   }
   return config;
 });
+
+client.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const isLoginRequest = error?.config?.url === '/auth/login';
+    if (error?.response?.status === 401 && !isLoginRequest) {
+      clearSession();
+      if (window.location.pathname !== '/admin/login') {
+        window.location.assign('/admin/login');
+      }
+    }
+    return Promise.reject(error);
+  }
+);
 
 function extractErrorMessage(error, fallback) {
   const data = error?.response?.data;
@@ -47,6 +61,42 @@ export async function updateLead(id, updates) {
     return data.lead;
   } catch (error) {
     throw new Error(extractErrorMessage(error, 'Unable to update this lead.'));
+  }
+}
+
+export async function fetchServices() {
+  try {
+    const { data } = await client.get('/services');
+    return data.services;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to load the service price list.'));
+  }
+}
+
+export async function createService(payload) {
+  try {
+    const { data } = await client.post('/services', payload);
+    return data.service;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to create this service.'));
+  }
+}
+
+export async function updateService(id, payload) {
+  try {
+    const { data } = await client.patch(`/services/${id}`, payload);
+    return data.service;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to update this service.'));
+  }
+}
+
+export async function setServiceActive(id, isActive) {
+  try {
+    const { data } = await client.patch(`/services/${id}/active`, { isActive });
+    return data.service;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to update this service.'));
   }
 }
 
@@ -104,9 +154,9 @@ export async function setUserActive(id, isActive) {
   }
 }
 
-export async function markProcedureComplete(id, procedureNotes) {
+export async function markProcedureComplete(id, { procedureNotes, performedServices }) {
   try {
-    const { data } = await client.patch(`/leads/${id}/procedure`, { procedureNotes });
+    const { data } = await client.patch(`/leads/${id}/procedure`, { procedureNotes, performedServices });
     return data.lead;
   } catch (error) {
     throw new Error(extractErrorMessage(error, 'Unable to mark the procedure complete.'));
@@ -161,6 +211,15 @@ export async function recordPayment(id, payload) {
     return data.invoice;
   } catch (error) {
     throw new Error(extractErrorMessage(error, 'Unable to record this payment.'));
+  }
+}
+
+export async function createInvoiceCheckoutSession(id) {
+  try {
+    const { data } = await client.post(`/invoices/${id}/checkout-session`);
+    return data.url;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to start Stripe checkout.'));
   }
 }
 

@@ -65,8 +65,8 @@ export default function LoginPage() {
             </span>
           </div>
 
-          <h1 className="font-serif text-3xl font-semibold text-ink">Welcome back</h1>
-          <p className="mt-1 text-sm text-ink-400">Sign in to your admin workspace.</p>
+          <h1 className="font-serif text-3xl font-semibold text-ink">Welcome back!</h1>
+          <p className="mt-1 text-sm text-ink-400">Sign in to your workspace.</p>
 
           {error && (
             <p className="mt-5 rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-600">{error}</p>

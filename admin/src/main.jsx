@@ -5,6 +5,7 @@ import LoginPage from './pages/LoginPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import LeadsPage from './pages/LeadsPage.jsx';
 import InvoicesPage from './pages/InvoicesPage.jsx';
+import ServicesPage from './pages/ServicesPage.jsx';
 import MarketingPage from './pages/MarketingPage.jsx';
 import UsersPage from './pages/UsersPage.jsx';
 import PractitionerDashboardPage from './pages/PractitionerDashboardPage.jsx';
@@ -38,6 +39,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="leads" element={<LeadsPage />} />
           <Route path="invoices" element={<InvoicesPage />} />
+          <Route path="services" element={<ServicesPage />} />
           <Route path="marketing" element={<MarketingPage />} />
           <Route path="users" element={<UsersPage />} />
         </Route>

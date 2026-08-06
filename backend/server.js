@@ -5,6 +5,7 @@ import { connectDB } from './config/db.js';
 import publicRoutes from './routes/publicRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import { UPLOADS_DIR } from './middleware/upload.js';
+import { handleStripeWebhook } from './controllers/stripeWebhookController.js';
 
 const app = express();
 
@@ -19,6 +20,11 @@ app.use(
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
   })
 );
+
+// Must be registered before express.json() - Stripe signature verification
+// needs the raw request body, not the parsed object.
+app.post('/api/webhooks/stripe', express.raw({ type: 'application/json' }), handleStripeWebhook);
+
 app.use(express.json({ limit: '1mb' }));
 app.use('/uploads', express.static(UPLOADS_DIR));
 

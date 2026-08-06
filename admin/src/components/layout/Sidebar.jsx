@@ -8,17 +8,19 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Sparkles,
+  Tag,
 } from 'lucide-react';
 
 const NAV_ITEMS = [
   { to: '/admin/dashboard', label: 'Overview', icon: LayoutDashboard },
   { to: '/admin/leads', label: 'Leads Pipeline', icon: Target },
   { to: '/admin/invoices', label: 'Invoices', icon: Receipt },
+  { to: '/admin/services', label: 'Services', icon: Tag },
   { to: '/admin/marketing', label: 'Marketing Hub', icon: Mail },
   { to: '/admin/users', label: 'User Management', icon: Users },
 ];
 
-export default function Sidebar({ collapsed, onToggle }) {
+export default function Sidebar({ collapsed, onToggle, badges = {} }) {
   return (
     <aside
       className={`sticky top-0 flex h-screen shrink-0 flex-col border-r border-champagne-300/60 bg-white/60 backdrop-blur-sm transition-all duration-200 ${
@@ -33,22 +35,39 @@ export default function Sidebar({ collapsed, onToggle }) {
       </div>
 
       <nav className="flex-1 space-y-1 px-3">
-        {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            className={({ isActive }) =>
-              `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-rosegold-100 text-rosegold-700'
-                  : 'text-ink-600 hover:bg-champagne-200/70 hover:text-ink'
-              }`
-            }
-          >
-            <Icon size={18} className="shrink-0" />
-            {!collapsed && <span>{label}</span>}
-          </NavLink>
-        ))}
+        {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
+          const count = badges[to] || 0;
+          return (
+            <NavLink
+              key={to}
+              to={to}
+              className={({ isActive }) =>
+                `relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                  isActive
+                    ? 'bg-rosegold-100 text-rosegold-700'
+                    : 'text-ink-600 hover:bg-champagne-200/70 hover:text-ink'
+                }`
+              }
+            >
+              <span className="relative shrink-0">
+                <Icon size={18} />
+                {count > 0 && collapsed && (
+                  <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
+                )}
+              </span>
+              {!collapsed && (
+                <>
+                  <span className="flex-1">{label}</span>
+                  {count > 0 && (
+                    <span className="flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-semibold text-white">
+                      {count > 99 ? '99+' : count}
+                    </span>
+                  )}
+                </>
+              )}
+            </NavLink>
+          );
+        })}
       </nav>
 
       <button
