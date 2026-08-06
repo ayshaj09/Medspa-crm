@@ -669,7 +669,7 @@ const ConciergeSection = forwardRef(function ConciergeSection({ children }, ref)
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.3 }}
-          className="flex w-full max-w-lg flex-col overflow-hidden rounded-[28px] border border-rose-100 bg-white shadow-2xl shadow-rose-100/50"
+          className="flex h-[640px] max-h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-[28px] border border-rose-100 bg-white shadow-2xl shadow-rose-100/50"
         >
           {children}
         </motion.div>
@@ -935,7 +935,7 @@ function ChatPanel({ messages, input, setInput, isTyping, onSend, onBookingInten
   }
 
   return (
-    <div className="flex min-h-[420px] flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       <div ref={scrollContainerRef} className="scrollbar-thin flex-1 space-y-3 overflow-y-auto px-4 py-4">
         {messages.map((m) => (
           <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
