@@ -15,6 +15,22 @@ import { listServices, createService, updateService, setServiceActive } from '..
 import { getEmailTemplate, updateEmailTemplate } from '../controllers/adminEmailTemplateController.js';
 import { listUsers, createUser, setUserActive } from '../controllers/adminUsersController.js';
 import { listInvoices, createInvoice, recordPayment, createCheckoutSession } from '../controllers/adminInvoicesController.js';
+import {
+  listCampaignTemplates,
+  createCampaignTemplate,
+  updateCampaignTemplate,
+  setCampaignTemplateActive,
+} from '../controllers/adminCampaignTemplatesController.js';
+import {
+  previewSegment,
+  listCampaigns,
+  getCampaign,
+  createCampaign,
+  triggerCampaignSend,
+  getAnalyticsSummary,
+  listEmailLogs,
+  triggerManualFollowUp,
+} from '../controllers/adminCampaignsController.js';
 
 const router = Router();
 
@@ -44,5 +60,33 @@ router.get('/invoices', requireAuth, resolveTenant, listInvoices);
 router.post('/invoices', requireAuth, resolveTenant, createInvoice);
 router.patch('/invoices/:id/payment', requireAuth, resolveTenant, recordPayment);
 router.post('/invoices/:id/checkout-session', requireAuth, resolveTenant, createCheckoutSession);
+
+router.get('/campaign-templates', requireAuth, resolveTenant, listCampaignTemplates);
+router.post('/campaign-templates', requireAuth, resolveTenant, requireRole('owner', 'admin'), createCampaignTemplate);
+router.patch('/campaign-templates/:id', requireAuth, resolveTenant, requireRole('owner', 'admin'), updateCampaignTemplate);
+router.patch(
+  '/campaign-templates/:id/active',
+  requireAuth,
+  resolveTenant,
+  requireRole('owner', 'admin'),
+  setCampaignTemplateActive
+);
+
+// Specific paths must come before the /:id param route below.
+router.post('/campaigns/preview-segment', requireAuth, resolveTenant, previewSegment);
+router.get('/campaigns/analytics/summary', requireAuth, resolveTenant, getAnalyticsSummary);
+router.get('/campaigns/email-logs', requireAuth, resolveTenant, listEmailLogs);
+router.post(
+  '/campaigns/email-logs/:id/follow-up',
+  requireAuth,
+  resolveTenant,
+  requireRole('owner', 'admin'),
+  triggerManualFollowUp
+);
+
+router.get('/campaigns', requireAuth, resolveTenant, listCampaigns);
+router.post('/campaigns', requireAuth, resolveTenant, requireRole('owner', 'admin'), createCampaign);
+router.get('/campaigns/:id', requireAuth, resolveTenant, getCampaign);
+router.post('/campaigns/:id/send', requireAuth, resolveTenant, requireRole('owner', 'admin'), triggerCampaignSend);
 
 export default router;

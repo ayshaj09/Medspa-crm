@@ -6,6 +6,8 @@ import publicRoutes from './routes/publicRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import { UPLOADS_DIR } from './middleware/upload.js';
 import { handleStripeWebhook } from './controllers/stripeWebhookController.js';
+import { handleTrackOpen } from './controllers/trackingController.js';
+import { startFollowUpCron } from './jobs/followUpCron.js';
 
 const app = express();
 
@@ -32,6 +34,10 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
+// Public (no auth) - loaded by recipients' email clients as an <img> tag,
+// so it can't carry a Bearer token. trackingId itself is the unguessable secret.
+app.get('/api/track/open/:trackingId', handleTrackOpen);
+
 app.use('/api/public', publicRoutes);
 app.use('/api/admin', adminRoutes);
 
@@ -49,6 +55,7 @@ const PORT = process.env.PORT || 5000;
 
 async function start() {
   await connectDB();
+  startFollowUpCron();
   app.listen(PORT, () => {
     console.log(`[server] listening on port ${PORT}`);
   });

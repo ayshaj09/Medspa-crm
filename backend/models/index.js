@@ -13,6 +13,9 @@ import RevenueAnalyticsCache from './RevenueAnalyticsCache.js';
 import Deal, { DEAL_STAGE_VALUES, DEAL_SOURCE_VALUES } from './Deal.js';
 import ChatbotConfig from './ChatbotConfig.js';
 import EmailTemplate, { DEFAULT_EMAIL_TEMPLATE } from './EmailTemplate.js';
+import CampaignTemplate, { CAMPAIGN_TEMPLATE_CATEGORY_VALUES } from './CampaignTemplate.js';
+import Campaign, { CAMPAIGN_STATUS_VALUES } from './Campaign.js';
+import EmailLog from './EmailLog.js';
 
 export {
   Workspace,
@@ -30,6 +33,9 @@ export {
   Deal,
   ChatbotConfig,
   EmailTemplate,
+  CampaignTemplate,
+  Campaign,
+  EmailLog,
   // enum helpers
   USER_ROLES,
   APPOINTMENT_STATUS_VALUES,
@@ -39,6 +45,8 @@ export {
   DEAL_STAGE_VALUES,
   DEAL_SOURCE_VALUES,
   DEFAULT_EMAIL_TEMPLATE,
+  CAMPAIGN_TEMPLATE_CATEGORY_VALUES,
+  CAMPAIGN_STATUS_VALUES,
 };
 
 export default {
@@ -57,4 +65,7 @@ export default {
   Deal,
   ChatbotConfig,
   EmailTemplate,
+  CampaignTemplate,
+  Campaign,
+  EmailLog,
 };

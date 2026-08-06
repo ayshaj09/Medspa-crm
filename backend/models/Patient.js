@@ -40,6 +40,9 @@ const patientSchema = new Schema(
     },
     tags: [String],
     isActive: { type: Boolean, default: true },
+    // Marketing-campaign opt-out. Distinct from isActive (a patient can be
+    // active/current but still opt out of marketing emails).
+    emailUnsubscribed: { type: Boolean, default: false },
     profileImageUrl: String,
     notes: String,
   },

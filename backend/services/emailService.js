@@ -246,9 +246,33 @@ export async function notifyNewIntake({ workspace, patient, deal }) {
   };
 }
 
+/**
+ * Sends one campaign/follow-up email. Thin wrapper around the same
+ * dispatchEmail() used by transactional emails, so campaign sends share the
+ * same SMTP transporter, from-address, and "log instead of fail" dev
+ * fallback as the rest of the app.
+ */
+export async function sendCampaignEmail({ to, subject, html, text, workspace }) {
+  return dispatchEmail({ to, subject, html, text, workspace });
+}
+
+/**
+ * A transparent 1x1 tracking pixel pointed at the public open-tracking
+ * endpoint (see trackingController.js). API_PUBLIC_URL must be the
+ * backend's own reachable URL (not PUBLIC_APP_URL, which points at the
+ * patient-facing booking widget) since this is what the recipient's email
+ * client actually requests.
+ */
+export function buildTrackingPixelTag(trackingId) {
+  const base = process.env.API_PUBLIC_URL || 'http://localhost:5000';
+  return `<img src="${base}/api/track/open/${trackingId}" width="1" height="1" alt="" style="display:none;border:0;" />`;
+}
+
 export default {
   sendNewLeadNotification,
   sendPatientConfirmationEmail,
   notifyNewIntake,
   notifyProcedureCompleted,
+  sendCampaignEmail,
+  buildTrackingPixelTag,
 };

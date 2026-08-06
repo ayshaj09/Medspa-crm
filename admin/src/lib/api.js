@@ -223,4 +223,111 @@ export async function createInvoiceCheckoutSession(id) {
   }
 }
 
+export async function fetchCampaignTemplates() {
+  try {
+    const { data } = await client.get('/campaign-templates');
+    return data.templates;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to load campaign templates.'));
+  }
+}
+
+export async function createCampaignTemplate(payload) {
+  try {
+    const { data } = await client.post('/campaign-templates', payload);
+    return data.template;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to create this template.'));
+  }
+}
+
+export async function updateCampaignTemplate(id, payload) {
+  try {
+    const { data } = await client.patch(`/campaign-templates/${id}`, payload);
+    return data.template;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to update this template.'));
+  }
+}
+
+export async function setCampaignTemplateActive(id, isActive) {
+  try {
+    const { data } = await client.patch(`/campaign-templates/${id}/active`, { isActive });
+    return data.template;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to update this template.'));
+  }
+}
+
+export async function previewSegment(targetSegment) {
+  try {
+    const { data } = await client.post('/campaigns/preview-segment', { targetSegment });
+    return data.count;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to preview this audience.'));
+  }
+}
+
+export async function fetchCampaigns() {
+  try {
+    const { data } = await client.get('/campaigns');
+    return data.campaigns;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to load campaigns.'));
+  }
+}
+
+export async function fetchCampaign(id) {
+  try {
+    const { data } = await client.get(`/campaigns/${id}`);
+    return data.campaign;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to load this campaign.'));
+  }
+}
+
+export async function createCampaign(payload) {
+  try {
+    const { data } = await client.post('/campaigns', payload);
+    return data.campaign;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to create this campaign.'));
+  }
+}
+
+export async function sendCampaign(id) {
+  try {
+    const { data } = await client.post(`/campaigns/${id}/send`);
+    return data.campaign;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to send this campaign.'));
+  }
+}
+
+export async function fetchCampaignAnalytics() {
+  try {
+    const { data } = await client.get('/campaigns/analytics/summary');
+    return data;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to load analytics.'));
+  }
+}
+
+export async function fetchEmailLogs({ filter, search } = {}) {
+  try {
+    const { data } = await client.get('/campaigns/email-logs', { params: { filter, search } });
+    return data.logs;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to load email activity.'));
+  }
+}
+
+export async function triggerFollowUp(logId) {
+  try {
+    await client.post(`/campaigns/email-logs/${logId}/follow-up`);
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to trigger this follow-up.'));
+  }
+}
+
 export default client;
