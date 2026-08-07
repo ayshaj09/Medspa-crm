@@ -1,63 +1,51 @@
-import nodemailer from 'nodemailer';
 import { EmailTemplate, DEFAULT_EMAIL_TEMPLATE } from '../models/index.js';
 import { renderDesignHtml, DEFAULT_DESIGN } from './emailDesignService.js';
 
-let transporter = null;
-let transporterChecked = false;
-
-function getTransporter() {
-  if (transporterChecked) return transporter;
-  transporterChecked = true;
-
-  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
-    return null;
-  }
-
-  transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT) || 587,
-    secure: process.env.SMTP_SECURE === 'true',
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
-    // Node prefers IPv6 when a host has both A/AAAA records (smtp.gmail.com
-    // does). Some hosts (Render included) have a broken outbound IPv6 route
-    // to Gmail, so the connection just hangs until it times out - even
-    // though the exact same credentials work fine locally over IPv4.
-    // Forcing IPv4 here sidesteps that entirely.
-    family: 4,
-  });
-
-  return transporter;
-}
+// Sent over Resend's HTTPS API rather than raw SMTP. Render (and several
+// other host platforms) block outbound SMTP ports (25/465/587) on standard
+// web services to prevent spam abuse from their shared IP pool - confirmed
+// here by every SMTP send timing out in production while working fine
+// locally, even after forcing IPv4. HTTPS (443) is never blocked, so an
+// HTTP-based provider sidesteps the problem entirely.
+const RESEND_API_URL = 'https://api.resend.com/emails';
 
 function getFromAddress(workspace) {
   const name = workspace?.name || 'MedSpa CRM';
-  const address = process.env.SMTP_FROM || process.env.SMTP_USER;
-  return `"${name}" <${address}>`;
+  const address = process.env.EMAIL_FROM;
+  return `${name} <${address}>`;
 }
 
 /**
- * Sends an email if SMTP is configured; otherwise logs what would have been
- * sent. Keeps the public intake flow functional in local dev without real
- * SMTP credentials, mirroring the AI concierge's fallback pattern.
+ * Sends an email if RESEND_API_KEY is configured; otherwise logs what would
+ * have been sent. Keeps the public intake flow functional in local dev
+ * without real email credentials, mirroring the AI concierge's fallback
+ * pattern.
  */
 async function dispatchEmail({ to, subject, html, text, workspace }) {
-  const mailer = getTransporter();
-
-  if (!mailer) {
-    console.log(`[email] SMTP not configured, skipping send. Would have emailed "${to}": ${subject}`);
-    return { sent: false, reason: 'smtp_not_configured' };
+  if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) {
+    console.log(`[email] Resend not configured, skipping send. Would have emailed "${to}": ${subject}`);
+    return { sent: false, reason: 'email_not_configured' };
   }
 
-  await mailer.sendMail({
-    from: getFromAddress(workspace),
-    to,
-    subject,
-    text,
-    html,
+  const res = await fetch(RESEND_API_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: getFromAddress(workspace),
+      to: [to],
+      subject,
+      html,
+      text,
+    }),
   });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`Resend API error ${res.status}: ${body}`);
+  }
 
   return { sent: true };
 }
