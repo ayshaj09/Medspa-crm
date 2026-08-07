@@ -51,6 +51,15 @@ export async function resolveSegmentPatients(workspaceId, targetSegment = {}) {
     }
     const matchingPatientIds = await Deal.find(dealFilter).distinct('patientId');
     and.push({ _id: { $in: matchingPatientIds } });
+  } else {
+    // No stage/service/recency filter set - "Lead Status: Any" means "any
+    // patient who currently has an active lead", matching what the Leads
+    // Pipeline page shows. Without this, a patient with no active lead at
+    // all (already won/lost, or never had one) would still count toward
+    // the audience, which is what caused the recipient count to run higher
+    // than the visible leads count.
+    const activeLeadPatientIds = await Deal.find({ workspaceId, isArchived: false }).distinct('patientId');
+    and.push({ _id: { $in: activeLeadPatientIds } });
   }
 
   if (excludeBounced) {

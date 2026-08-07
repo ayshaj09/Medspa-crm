@@ -40,6 +40,10 @@ const campaignTemplateSchema = new Schema(
     // to reopen a template in "Custom HTML" mode instead of the designer.
     design: { type: designSchema, default: null },
     content: { type: String, default: null },
+    // What actually renders inside the colored header bar (design.headerBgColor
+    // / headerTextColor). Separate from `name`, which is just this template's
+    // internal, admin-facing label in the template library list.
+    headerText: { type: String, trim: true, maxlength: 100, default: '' },
     ctaText: { type: String, trim: true, maxlength: 60, default: '' },
     ctaColor: { type: String, trim: true, default: '#B76E79' },
     ctaUrl: { type: String, trim: true, maxlength: 500, default: '' },

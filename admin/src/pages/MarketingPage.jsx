@@ -99,24 +99,37 @@ function formatDateTime(value) {
 // tab and Campaign Templates' Design mode, so the two stay visually and
 // interactively consistent.
 // ---------------------------------------------------------------------------
-function PresetGallery({ onSelect }) {
+function PresetGallery({ onSelect, showUseCase = false }) {
   return (
     <div className="glass-card p-4">
-      <p className="mb-3 text-sm font-semibold text-ink">Premade Designs</p>
-      <div className="flex flex-wrap gap-2.5">
+      <p className="mb-3 text-sm font-semibold text-ink">
+        {showUseCase ? 'Start from a Premade Template' : 'Premade Designs'}
+      </p>
+      <div className={showUseCase ? 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3' : 'flex flex-wrap gap-2.5'}>
         {EMAIL_DESIGN_PRESETS.map((preset) => (
           <button
             key={preset.id}
             type="button"
             onClick={() => onSelect(preset)}
             title={preset.name}
-            className="group flex items-center gap-2 rounded-xl border border-champagne-300 bg-white/70 py-1.5 pl-1.5 pr-3 text-xs font-medium text-ink-600 transition hover:border-rosegold-400 hover:text-rosegold-700"
+            className={
+              showUseCase
+                ? 'group flex items-center gap-3 rounded-xl border border-champagne-300 bg-white/70 p-3 text-left transition hover:border-rosegold-400 hover:shadow-soft'
+                : 'group flex items-center gap-2 rounded-xl border border-champagne-300 bg-white/70 py-1.5 pl-1.5 pr-3 text-xs font-medium text-ink-600 transition hover:border-rosegold-400 hover:text-rosegold-700'
+            }
           >
             <span
-              className="h-6 w-6 shrink-0 rounded-lg border border-champagne-300"
+              className={`shrink-0 rounded-lg border border-champagne-300 ${showUseCase ? 'h-10 w-10' : 'h-6 w-6'}`}
               style={{ backgroundColor: preset.swatch }}
             />
-            {preset.name}
+            {showUseCase ? (
+              <span>
+                <span className="block text-sm font-medium text-ink">{preset.campaignUseCase}</span>
+                <span className="block text-xs text-ink-400">{preset.name}</span>
+              </span>
+            ) : (
+              preset.name
+            )}
           </button>
         ))}
       </div>
@@ -250,20 +263,28 @@ function DesignFields({ design, onChange }) {
   );
 }
 
-function EmailPreviewCard({ design, logoText, bodyText, bodyIsHtml, ctaText, ctaColor }) {
+function EmailPreviewCard({ design, subject, logoText, bodyText, bodyIsHtml, ctaText, ctaColor }) {
   const s = previewStyles(design);
   return (
     <div
       className="mx-auto max-w-md overflow-hidden"
       style={{ fontFamily: s.fontFamily, border: `1px solid ${s.borderColor}`, borderRadius: s.borderRadius }}
     >
-      <div
-        className="flex items-center justify-center gap-2 py-5 text-lg font-semibold"
-        style={{ backgroundColor: s.headerBgColor, color: s.headerTextColor }}
-      >
-        <ImageIcon size={16} />
-        <span>{logoText}</span>
-      </div>
+      {subject && (
+        <div className="border-b px-4 py-2.5" style={{ borderColor: s.borderColor }}>
+          <p className="text-[11px] uppercase tracking-wide text-ink-300">Subject</p>
+          <p className="truncate text-sm font-medium text-ink">{subject}</p>
+        </div>
+      )}
+      {logoText && (
+        <div
+          className="flex items-center justify-center gap-2 py-5 text-lg font-semibold"
+          style={{ backgroundColor: s.headerBgColor, color: s.headerTextColor }}
+        >
+          <ImageIcon size={16} />
+          <span>{logoText}</span>
+        </div>
+      )}
       <div className="space-y-4 px-6 py-8" style={{ textAlign: s.bodyAlign }}>
         {bodyIsHtml ? (
           <div
@@ -501,6 +522,7 @@ const EMPTY_TEMPLATE_FORM = {
   mode: 'design',
   design: DEFAULT_DESIGN,
   content: '',
+  headerText: '',
   ctaText: '',
   ctaColor: '#B76E79',
   ctaUrl: '',
@@ -515,11 +537,16 @@ function CampaignTemplatesTab({ templates, loading, error, onCreated, onUpdated 
   const [saving, setSaving] = useState(false);
   const [previewTemplate, setPreviewTemplate] = useState(null);
   const [toggleError, setToggleError] = useState('');
+  // Bumped on every "fresh form" open (create, edit, or start-from-preset) so
+  // RichTextEditor knows to re-seed its contentEditable DOM from `content` -
+  // it deliberately ignores state changes otherwise (see RichTextEditor.jsx).
+  const [formVersion, setFormVersion] = useState(0);
 
   function openCreate() {
     setEditingId(null);
     setForm(EMPTY_TEMPLATE_FORM);
     setFormError('');
+    setFormVersion((v) => v + 1);
     setModalOpen(true);
   }
 
@@ -537,14 +564,42 @@ function CampaignTemplatesTab({ templates, loading, error, onCreated, onUpdated 
       mode: template.design ? 'design' : 'html',
       design: template.design || DEFAULT_DESIGN,
       content: template.content || '',
+      headerText: template.headerText || '',
       ctaText: template.ctaText || '',
       ctaColor: template.ctaColor || '#B76E79',
       ctaUrl: template.ctaUrl || '',
     });
     setFormError('');
+    setFormVersion((v) => v + 1);
     setModalOpen(true);
   }
 
+  // Main-page gallery: opens a brand-new template already filled in with the
+  // preset's design AND ready-to-send sample copy, so picking one feels like
+  // starting from a real template, not just a color swatch.
+  function startFromPreset(preset) {
+    setEditingId(null);
+    setForm({
+      ...EMPTY_TEMPLATE_FORM,
+      name: preset.campaignUseCase || preset.name,
+      category: preset.campaignCategory || 'campaign',
+      subject: preset.sampleSubject || '',
+      mode: 'design',
+      design: preset.design,
+      content: preset.sampleContent || '',
+      headerText: preset.sampleHeaderText || '',
+      ctaText: preset.sampleCtaText || '',
+      ctaColor: preset.ctaColor,
+    });
+    setFormError('');
+    setFormVersion((v) => v + 1);
+    setModalOpen(true);
+  }
+
+  // In-modal gallery (mid-edit): only reskins colors, never touches copy
+  // already typed - swapping `content` here wouldn't even show up in the
+  // rich-text editor without also remounting it (and remounting mid-typing
+  // would be a jarring way to lose your cursor position).
   function applyPreset(preset) {
     setForm((f) => ({ ...f, design: preset.design, ctaColor: preset.ctaColor }));
   }
@@ -562,6 +617,7 @@ function CampaignTemplatesTab({ templates, loading, error, onCreated, onUpdated 
               category: form.category,
               design: form.design,
               content: form.content,
+              headerText: form.headerText,
               ctaText: form.ctaText,
               ctaColor: form.ctaColor,
               ctaUrl: form.ctaUrl,
@@ -595,6 +651,8 @@ function CampaignTemplatesTab({ templates, loading, error, onCreated, onUpdated 
 
   return (
     <div className="space-y-5">
+      <PresetGallery showUseCase onSelect={startFromPreset} />
+
       <div className="flex items-center justify-between">
         <p className="text-sm text-ink-400">
           Reusable templates for campaigns and the automated 3-day unopened follow-up. Follow-ups always use the
@@ -751,6 +809,19 @@ function CampaignTemplatesTab({ templates, loading, error, onCreated, onUpdated 
                 <PresetGallery onSelect={applyPreset} />
 
                 <div>
+                  <label className="mb-1.5 block text-sm font-medium text-ink-600">Header Text</label>
+                  <p className="mb-1.5 text-xs text-ink-400">
+                    Shown inside the colored header bar below (e.g. your clinic name).
+                  </p>
+                  <input
+                    value={form.headerText}
+                    onChange={(e) => setForm((f) => ({ ...f, headerText: e.target.value }))}
+                    placeholder="{{clinic.name}}"
+                    className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
+                  />
+                </div>
+
+                <div>
                   <label className="mb-1.5 block text-sm font-medium text-ink-600">Email Message</label>
                   <p className="mb-1.5 text-xs text-ink-400">
                     Write it like a normal email - use the toolbar for bold/italic/links/bullets, no HTML needed.
@@ -760,7 +831,7 @@ function CampaignTemplatesTab({ templates, loading, error, onCreated, onUpdated 
                     onChange={(html) => setForm((f) => ({ ...f, content: html }))}
                     placeholder="Hi {{patient.firstName}}, ..."
                     mergeTags={['{{patient.firstName}}', '{{clinic.name}}', '{{appointment.date}}']}
-                    resetKey={editingId ?? 'new'}
+                    resetKey={formVersion}
                   />
                 </div>
 
@@ -803,7 +874,8 @@ function CampaignTemplatesTab({ templates, loading, error, onCreated, onUpdated 
                   <div className="glass-card p-5">
                     <EmailPreviewCard
                       design={form.design}
-                      logoText={form.name}
+                      subject={renderSample(form.subject)}
+                      logoText={renderSample(form.headerText)}
                       bodyText={renderSample(form.content)}
                       bodyIsHtml
                       ctaText={form.ctaText}

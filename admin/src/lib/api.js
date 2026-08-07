@@ -46,6 +46,15 @@ export async function login(email, password) {
   }
 }
 
+export async function fetchDashboardOverview() {
+  try {
+    const { data } = await client.get('/dashboard/overview');
+    return data;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to load the dashboard overview.'));
+  }
+}
+
 export async function fetchLeads() {
   try {
     const { data } = await client.get('/leads');

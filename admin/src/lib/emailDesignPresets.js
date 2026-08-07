@@ -2,6 +2,11 @@
 // Confirmation Email tab and Campaign Templates' Design mode). Picking one
 // only seeds local form state - nothing is saved until the editor's own
 // Save/Create button is pressed.
+// campaignUseCase/sampleSubject/sampleContent/sampleCtaText/campaignCategory
+// are only used by Campaign Templates' "start from a premade template"
+// gallery - they turn a design/color preset into a real, ready-to-send
+// starter template (not just a color swatch), same as the Confirmation
+// Email preset picker doubles as the visual starting point there.
 export const EMAIL_DESIGN_PRESETS = [
   {
     id: 'classic-champagne',
@@ -18,6 +23,13 @@ export const EMAIL_DESIGN_PRESETS = [
       buttonShape: 'pill',
       fontFamily: 'serif',
     },
+    sampleHeaderText: '{{clinic.name}}',
+    campaignUseCase: 'New Lead Welcome',
+    campaignCategory: 'nurture',
+    sampleSubject: 'Welcome to {{clinic.name}}, {{patient.firstName}}!',
+    sampleContent:
+      '<div>Hi {{patient.firstName}},</div><div><br></div><div>Thank you for your interest in {{clinic.name}}! We’re so glad you’re here. A member of our team will be in touch shortly to help you book your first visit.</div><div><br></div><div>Talk soon,</div><div>The {{clinic.name}} Team</div>',
+    sampleCtaText: 'Book a Consultation',
   },
   {
     id: 'modern-sage',
@@ -34,6 +46,13 @@ export const EMAIL_DESIGN_PRESETS = [
       buttonShape: 'rounded',
       fontFamily: 'sans',
     },
+    sampleHeaderText: '{{clinic.name}}',
+    campaignUseCase: 'Post-Treatment Follow-Up',
+    campaignCategory: 'nurture',
+    sampleSubject: 'How are you feeling, {{patient.firstName}}?',
+    sampleContent:
+      '<div>Hi {{patient.firstName}},</div><div><br></div><div>We hope you’re loving your results! It’s been a little while since your visit to {{clinic.name}}, and we wanted to check in.</div><div><br></div><div>If you have any questions about aftercare, or you’re ready to book your next appointment, we’re here to help.</div>',
+    sampleCtaText: 'Book Your Next Visit',
   },
   {
     id: 'bold-rosegold',
@@ -50,6 +69,13 @@ export const EMAIL_DESIGN_PRESETS = [
       buttonShape: 'pill',
       fontFamily: 'serif',
     },
+    sampleHeaderText: '{{clinic.name}}',
+    campaignUseCase: 'Limited-Time Offer',
+    campaignCategory: 'campaign',
+    sampleSubject: 'A little something for you, {{patient.firstName}}',
+    sampleContent:
+      '<div>Hi {{patient.firstName}},</div><div><br></div><div>For a limited time, {{clinic.name}} is offering an exclusive deal on select treatments. Don’t miss your chance to save.</div><div><br></div><div>Book before the offer ends!</div>',
+    sampleCtaText: 'Claim Your Offer',
   },
   {
     id: 'minimal-mono',
@@ -66,6 +92,13 @@ export const EMAIL_DESIGN_PRESETS = [
       buttonShape: 'square',
       fontFamily: 'sans',
     },
+    sampleHeaderText: '{{clinic.name}}',
+    campaignUseCase: 'Appointment Reminder',
+    campaignCategory: 'operational',
+    sampleSubject: 'See you soon, {{patient.firstName}}',
+    sampleContent:
+      '<div>Hi {{patient.firstName}},</div><div><br></div><div>This is a quick reminder about your upcoming appointment at {{clinic.name}} on {{appointment.date}}.</div><div><br></div><div>If you need to reschedule, just give us a call.</div>',
+    sampleCtaText: '',
   },
   {
     id: 'editorial-serif',
@@ -82,6 +115,13 @@ export const EMAIL_DESIGN_PRESETS = [
       buttonShape: 'square',
       fontFamily: 'serif',
     },
+    sampleHeaderText: '{{clinic.name}}',
+    campaignUseCase: 'Monthly Newsletter',
+    campaignCategory: 'campaign',
+    sampleSubject: '{{clinic.name}} — This Month’s Highlights',
+    sampleContent:
+      '<div>Hi {{patient.firstName}},</div><div><br></div><div>Here’s what’s new at {{clinic.name}} this month - new treatments, tips, and a few things we think you’ll love.</div>',
+    sampleCtaText: 'Read More',
   },
   {
     id: 'soft-blush',
@@ -98,6 +138,13 @@ export const EMAIL_DESIGN_PRESETS = [
       buttonShape: 'pill',
       fontFamily: 'serif',
     },
+    sampleHeaderText: '{{clinic.name}}',
+    campaignUseCase: 'We Miss You',
+    campaignCategory: 'recall',
+    sampleSubject: 'We miss you, {{patient.firstName}}!',
+    sampleContent:
+      '<div>Hi {{patient.firstName}},</div><div><br></div><div>It’s been a while since your last visit to {{clinic.name}}, and we’d love to see you again!</div><div><br></div><div>Book your next appointment and let’s keep that glow going.</div>',
+    sampleCtaText: 'Book Now',
   },
 ];
 

@@ -14,6 +14,7 @@ function toPublicTemplate(t) {
     // which mode to reopen it in.
     design: t.design ? { ...DEFAULT_DESIGN, ...(t.design.toObject?.() ?? t.design) } : null,
     content: t.content || '',
+    headerText: t.headerText || '',
     ctaText: t.ctaText || '',
     ctaColor: t.ctaColor || '#B76E79',
     ctaUrl: t.ctaUrl || '',
@@ -65,15 +66,25 @@ function validateFields(body, { partial } = {}) {
 
     if (errors.length === 0) {
       const design = { ...DEFAULT_DESIGN, ...sanitizeDesign(body.design) };
+      const headerText = (body.headerText || '').toString().trim().slice(0, 100);
       const ctaText = (body.ctaText || '').toString().trim().slice(0, 60);
       const ctaUrl = (body.ctaUrl || '').toString().trim().slice(0, 500);
 
       update.design = design;
       update.content = content;
+      update.headerText = headerText;
       update.ctaText = ctaText;
       update.ctaColor = ctaColor;
       update.ctaUrl = ctaUrl;
-      update.bodyHtml = renderDesignHtml({ design, bodyText: content, bodyIsHtml: true, ctaText, ctaColor, ctaUrl });
+      update.bodyHtml = renderDesignHtml({
+        design,
+        logoText: headerText,
+        bodyText: content,
+        bodyIsHtml: true,
+        ctaText,
+        ctaColor,
+        ctaUrl,
+      });
     }
   } else if (!partial || 'bodyHtml' in body) {
     const bodyHtml = (body.bodyHtml || '').toString();
@@ -82,6 +93,7 @@ function validateFields(body, { partial } = {}) {
       update.bodyHtml = bodyHtml;
       update.design = null;
       update.content = null;
+      update.headerText = '';
       update.ctaText = '';
       update.ctaColor = '#B76E79';
       update.ctaUrl = '';

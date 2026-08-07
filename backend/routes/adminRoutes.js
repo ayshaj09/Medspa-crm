@@ -3,6 +3,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { resolveTenant, requireRole } from '../middleware/tenant.js';
 import { handleImageUpload } from '../middleware/upload.js';
 import { login, me } from '../controllers/adminAuthController.js';
+import { getOverview } from '../controllers/adminDashboardController.js';
 import {
   listLeads,
   updateLead,
@@ -44,6 +45,8 @@ const router = Router();
 
 router.post('/auth/login', login);
 router.get('/auth/me', requireAuth, me);
+
+router.get('/dashboard/overview', requireAuth, resolveTenant, requireRole('owner', 'admin'), getOverview);
 
 router.get('/leads', requireAuth, resolveTenant, requireRole('owner', 'admin', 'practitioner'), listLeads);
 router.patch('/leads/:id', requireAuth, resolveTenant, updateLead);
