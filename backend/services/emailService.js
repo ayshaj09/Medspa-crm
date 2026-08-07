@@ -21,6 +21,12 @@ function getTransporter() {
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,
     },
+    // Node prefers IPv6 when a host has both A/AAAA records (smtp.gmail.com
+    // does). Some hosts (Render included) have a broken outbound IPv6 route
+    // to Gmail, so the connection just hangs until it times out - even
+    // though the exact same credentials work fine locally over IPv4.
+    // Forcing IPv4 here sidesteps that entirely.
+    family: 4,
   });
 
   return transporter;
