@@ -1,4 +1,5 @@
 import { EmailTemplate, DEFAULT_EMAIL_TEMPLATE } from '../models/index.js';
+import { DEFAULT_DESIGN, sanitizeDesign } from '../services/emailDesignService.js';
 
 const EDITABLE_FIELDS = ['logoText', 'bodyTemplate', 'ctaText', 'ctaColor', 'ctaUrl'];
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
@@ -10,6 +11,7 @@ function toPublicTemplate(doc, workspace) {
     ctaText: doc?.ctaText || DEFAULT_EMAIL_TEMPLATE.ctaText,
     ctaColor: doc?.ctaColor || DEFAULT_EMAIL_TEMPLATE.ctaColor,
     ctaUrl: doc?.ctaUrl || '',
+    design: { ...DEFAULT_DESIGN, ...(doc?.design ? doc.design.toObject?.() ?? doc.design : {}) },
     updatedAt: doc?.updatedAt || null,
   };
 }
@@ -47,6 +49,10 @@ export async function updateEmailTemplate(req, res, next) {
     }
     if (updates.bodyTemplate !== undefined && updates.bodyTemplate.length > 4000) {
       return res.status(400).json({ error: 'bodyTemplate is too long' });
+    }
+
+    if (req.body.design !== undefined) {
+      updates.design = sanitizeDesign(req.body.design);
     }
 
     const doc = await EmailTemplate.findOneAndUpdate(

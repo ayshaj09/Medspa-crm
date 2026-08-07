@@ -650,7 +650,7 @@ const ConciergeSection = forwardRef(function ConciergeSection({ children }, ref)
           Meet Your Virtual Concierge
         </h2>
         <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-slate-500">
-          Curious about a treatment or ready to book? Chat with Ava below — she's available around the clock, and
+          Curious about a treatment or ready to book? Chat with Glo below — she's available around the clock, and
           your conversation carries with you anywhere on the page.
         </p>
       </motion.div>

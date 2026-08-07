@@ -22,7 +22,10 @@ import {
   markProcedureComplete,
   uploadLeadImage,
   deleteLeadImage,
+  fetchPractitioners,
+  setPractitionerDutyStatus,
 } from '../lib/api.js';
+import { getUser } from '../lib/auth.js';
 import { LEAD_STAGES, STAGE_LABELS, STAGE_TONE } from '../lib/leadStages.js';
 
 function formatDateTime(value) {
@@ -51,6 +54,10 @@ export default function PractitionerDashboardPage() {
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef(null);
 
+  const currentUser = getUser();
+  const [dutyStatus, setDutyStatus] = useState('available');
+  const [savingDuty, setSavingDuty] = useState(false);
+
   useEffect(() => {
     let cancelled = false;
     Promise.all([fetchLeads(), fetchServices()])
@@ -69,6 +76,37 @@ export default function PractitionerDashboardPage() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    let cancelled = false;
+    fetchPractitioners()
+      .then((practitioners) => {
+        if (cancelled) return;
+        const self = practitioners.find((p) => p.id === currentUser.id);
+        if (self) setDutyStatus(self.dutyStatus);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function handleAvailabilityToggle() {
+    if (!currentUser?.id || savingDuty) return;
+    const next = dutyStatus === 'available' ? 'in_treatment' : 'available';
+    setSavingDuty(true);
+    setActionError('');
+    try {
+      const updated = await setPractitionerDutyStatus(currentUser.id, { dutyStatus: next });
+      setDutyStatus(updated.dutyStatus);
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setSavingDuty(false);
+    }
+  }
 
   const activeServices = useMemo(() => services.filter((s) => s.isActive), [services]);
 
@@ -176,7 +214,21 @@ export default function PractitionerDashboardPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between">
+        <button
+          onClick={handleAvailabilityToggle}
+          disabled={savingDuty}
+          title="Front desk sees this update automatically"
+          className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition disabled:opacity-60 ${
+            dutyStatus === 'available'
+              ? 'border-sage-300 bg-sage-100 text-sage-700 hover:bg-sage-200'
+              : 'border-rosegold-300 bg-rosegold-100 text-rosegold-700 hover:bg-rosegold-200'
+          }`}
+        >
+          <span className={`h-2 w-2 rounded-full ${dutyStatus === 'available' ? 'bg-sage-500' : 'bg-rosegold-500'}`} />
+          {savingDuty ? 'Updating…' : dutyStatus === 'available' ? 'Available' : 'Busy'}
+        </button>
+
         <button
           onClick={() => setShowArchived((v) => !v)}
           className={`flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-medium transition ${

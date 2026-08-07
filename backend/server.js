@@ -8,6 +8,7 @@ import { UPLOADS_DIR } from './middleware/upload.js';
 import { handleStripeWebhook } from './controllers/stripeWebhookController.js';
 import { handleTrackOpen } from './controllers/trackingController.js';
 import { startFollowUpCron } from './jobs/followUpCron.js';
+import { startSequenceCron } from './jobs/sequenceCron.js';
 
 const app = express();
 
@@ -56,6 +57,7 @@ const PORT = process.env.PORT || 5000;
 async function start() {
   await connectDB();
   startFollowUpCron();
+  startSequenceCron();
   app.listen(PORT, () => {
     console.log(`[server] listening on port ${PORT}`);
   });

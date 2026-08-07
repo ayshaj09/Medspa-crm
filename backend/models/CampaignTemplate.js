@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { DEFAULT_DESIGN } from '../services/emailDesignService.js';
 
 const { Schema } = mongoose;
 
@@ -6,6 +7,20 @@ const { Schema } = mongoose;
 // branding used by emailService.js). This is a library of reusable,
 // named templates for one-off campaigns and automated follow-ups.
 const CAMPAIGN_TEMPLATE_CATEGORIES = ['operational', 'nurture', 'campaign', 'recall'];
+
+const designSchema = new Schema(
+  {
+    headerBgColor: { type: String, trim: true, default: DEFAULT_DESIGN.headerBgColor },
+    headerTextColor: { type: String, trim: true, default: DEFAULT_DESIGN.headerTextColor },
+    borderColor: { type: String, trim: true, default: DEFAULT_DESIGN.borderColor },
+    borderRadius: { type: String, enum: ['small', 'medium', 'large'], default: DEFAULT_DESIGN.borderRadius },
+    bodyTextColor: { type: String, trim: true, default: DEFAULT_DESIGN.bodyTextColor },
+    bodyAlign: { type: String, enum: ['left', 'center'], default: DEFAULT_DESIGN.bodyAlign },
+    buttonShape: { type: String, enum: ['square', 'rounded', 'pill'], default: DEFAULT_DESIGN.buttonShape },
+    fontFamily: { type: String, enum: ['serif', 'sans'], default: DEFAULT_DESIGN.fontFamily },
+  },
+  { _id: false }
+);
 
 const campaignTemplateSchema = new Schema(
   {
@@ -18,6 +33,16 @@ const campaignTemplateSchema = new Schema(
     name: { type: String, required: true, trim: true, maxlength: 150 },
     subject: { type: String, required: true, trim: true, maxlength: 300 },
     bodyHtml: { type: String, required: true },
+    // Set together, only when this template was built with the visual
+    // designer (as opposed to pasted/edited as raw HTML) - `bodyHtml` above
+    // is always the actual generated/sendable HTML either way. `design` is
+    // null for templates saved as raw HTML, which is how the editor knows
+    // to reopen a template in "Custom HTML" mode instead of the designer.
+    design: { type: designSchema, default: null },
+    content: { type: String, default: null },
+    ctaText: { type: String, trim: true, maxlength: 60, default: '' },
+    ctaColor: { type: String, trim: true, default: '#B76E79' },
+    ctaUrl: { type: String, trim: true, maxlength: 500, default: '' },
     category: {
       type: String,
       enum: CAMPAIGN_TEMPLATE_CATEGORIES,

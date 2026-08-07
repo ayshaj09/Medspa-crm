@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Patient, Deal, Service } from '../models/index.js';
 import { notifyNewIntake } from '../services/emailService.js';
+import { enrollForTrigger } from '../services/sequenceService.js';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_PATTERN = /^[0-9+()\-.\s]{7,20}$/;
@@ -127,6 +128,10 @@ export async function submitIntake(req, res, next) {
 
     notifyNewIntake({ workspace: req.workspace, patient, deal }).catch((err) => {
       console.error('[public/intake] notifyNewIntake failed:', err.message);
+    });
+
+    enrollForTrigger(workspaceId, 'form_submitted', { patient, deal }).catch((err) => {
+      console.error('[public/intake] sequence enrollment failed:', err.message);
     });
 
     return res.status(201).json({

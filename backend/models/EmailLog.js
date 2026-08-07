@@ -22,6 +22,17 @@ const emailLogSchema = new Schema(
       default: null,
       index: true,
     },
+    // Set instead of campaignId when this send is one step of a drip
+    // sequence - lets the shared open-tracking pixel endpoint
+    // (trackingController.handleTrackOpen) trigger sequenceService's
+    // "open = stop" logic without needing a separate pixel route.
+    sequenceId: {
+      type: Schema.Types.ObjectId,
+      ref: 'MarketingSequence',
+      default: null,
+      index: true,
+    },
+    sequenceStepNumber: { type: Number, default: null },
     recipientEmail: { type: String, required: true, trim: true, lowercase: true },
     subject: { type: String, default: '' },
     trackingId: { type: String, required: true, unique: true },

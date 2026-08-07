@@ -3,6 +3,7 @@ import path from 'path';
 import mongoose from 'mongoose';
 import { Deal, User, Service, DEAL_STAGE_VALUES } from '../models/index.js';
 import { sendPatientConfirmationEmail, notifyProcedureCompleted } from '../services/emailService.js';
+import { enrollForTrigger } from '../services/sequenceService.js';
 import { UPLOADS_DIR } from '../middleware/upload.js';
 
 export function toLead(deal) {
@@ -105,6 +106,7 @@ export async function updateLead(req, res, next) {
 
     const isPractitioner = req.user.role === 'practitioner';
     let scheduleChanged = false;
+    const wasUnscheduled = !deal.scheduledAt;
 
     if ('assignedTo' in req.body) {
       if (isPractitioner) {
@@ -167,6 +169,12 @@ export async function updateLead(req, res, next) {
       sendPatientConfirmationEmail({ workspace: req.workspace, patient: deal.patientId, deal }).catch((err) => {
         console.error('[admin/leads] failed to send schedule confirmation email:', err.message);
       });
+
+      if (wasUnscheduled) {
+        enrollForTrigger(req.workspaceId, 'appointment_booked', { patient: deal.patientId, deal }).catch((err) => {
+          console.error('[admin/leads] sequence enrollment failed:', err.message);
+        });
+      }
     }
 
     return res.json({ lead: toLead(deal.toObject()) });
@@ -239,6 +247,10 @@ export async function markProcedureComplete(req, res, next) {
       practitioner: req.user,
     }).catch((err) => {
       console.error('[admin/leads] failed to send procedure-complete notification:', err.message);
+    });
+
+    enrollForTrigger(req.workspaceId, 'post_treatment', { patient: deal.patientId, deal }).catch((err) => {
+      console.error('[admin/leads] sequence enrollment failed:', err.message);
     });
 
     return res.json({ lead: toLead(deal.toObject()) });

@@ -42,7 +42,6 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         >
           <Route index element={<Navigate to="/admin/dashboard" replace />} />
           <Route path="dashboard" element={<DashboardPage />} />
-          <Route path="front-desk" element={<FrontDeskPortal />} />
           <Route path="leads" element={<LeadsPage />} />
           <Route path="invoices" element={<InvoicesPage />} />
           <Route path="services" element={<ServicesPage />} />

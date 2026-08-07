@@ -13,11 +13,16 @@ import {
   Pencil,
   Search,
   Zap,
+  Trash2,
+  GitBranch,
+  Users,
 } from 'lucide-react';
 import StatCard from '../components/ui/StatCard.jsx';
 import Toggle from '../components/ui/Toggle.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import Modal from '../components/ui/Modal.jsx';
+import Drawer from '../components/ui/Drawer.jsx';
+import RichTextEditor from '../components/ui/RichTextEditor.jsx';
 import {
   fetchEmailTemplate,
   saveEmailTemplate,
@@ -33,10 +38,24 @@ import {
   fetchCampaignAnalytics,
   fetchEmailLogs,
   triggerFollowUp,
+  fetchSequences,
+  createSequence,
+  updateSequence,
+  setSequenceActive,
+  fetchSequenceEnrollments,
 } from '../lib/api.js';
 import { LEAD_STAGES, STAGE_LABELS } from '../lib/leadStages.js';
+import {
+  EMAIL_DESIGN_PRESETS,
+  BORDER_RADIUS_OPTIONS,
+  BUTTON_SHAPE_OPTIONS,
+  BODY_ALIGN_OPTIONS,
+  FONT_FAMILY_OPTIONS,
+  DEFAULT_DESIGN,
+  previewStyles,
+} from '../lib/emailDesignPresets.js';
 
-const TABS = ['Confirmation Email', 'Campaign Templates', 'Audience & Send', 'Analytics'];
+const TABS = ['Confirmation Email', 'Campaign Templates', 'Audience & Send', 'Sequences', 'Analytics'];
 const PLACEHOLDER_TAGS = ['{{patient_name}}', '{{clinic_name}}', '{{appointment_date}}'];
 
 const CAMPAIGN_TEMPLATE_CATEGORIES = ['operational', 'nurture', 'campaign', 'recall'];
@@ -76,12 +95,217 @@ function formatDateTime(value) {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 1: Confirmation Email (unchanged - the single per-workspace branding
-// used on the patient booking confirmation, distinct from the campaign
-// template library below).
+// Shared design-editor building blocks - used by both the Confirmation Email
+// tab and Campaign Templates' Design mode, so the two stay visually and
+// interactively consistent.
 // ---------------------------------------------------------------------------
+function PresetGallery({ onSelect }) {
+  return (
+    <div className="glass-card p-4">
+      <p className="mb-3 text-sm font-semibold text-ink">Premade Designs</p>
+      <div className="flex flex-wrap gap-2.5">
+        {EMAIL_DESIGN_PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            type="button"
+            onClick={() => onSelect(preset)}
+            title={preset.name}
+            className="group flex items-center gap-2 rounded-xl border border-champagne-300 bg-white/70 py-1.5 pl-1.5 pr-3 text-xs font-medium text-ink-600 transition hover:border-rosegold-400 hover:text-rosegold-700"
+          >
+            <span
+              className="h-6 w-6 shrink-0 rounded-lg border border-champagne-300"
+              style={{ backgroundColor: preset.swatch }}
+            />
+            {preset.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DesignStylePanel({ design, onChange }) {
+  return (
+    <div className="glass-card p-6">
+      <h3 className="mb-4 text-sm font-semibold text-ink">Design</h3>
+      <DesignFields design={design} onChange={onChange} />
+    </div>
+  );
+}
+
+function DesignFields({ design, onChange }) {
+  const d = { ...DEFAULT_DESIGN, ...design };
+  function set(field, value) {
+    onChange({ ...d, [field]: value });
+  }
+
+  return (
+    <div>
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-ink-600">Header Background</label>
+            <input
+              type="color"
+              value={d.headerBgColor}
+              onChange={(e) => set('headerBgColor', e.target.value)}
+              className="h-[42px] w-full cursor-pointer rounded-xl border border-champagne-300 bg-white/70"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-ink-600">Header Text</label>
+            <input
+              type="color"
+              value={d.headerTextColor}
+              onChange={(e) => set('headerTextColor', e.target.value)}
+              className="h-[42px] w-full cursor-pointer rounded-xl border border-champagne-300 bg-white/70"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-ink-600">Border Color</label>
+            <input
+              type="color"
+              value={d.borderColor}
+              onChange={(e) => set('borderColor', e.target.value)}
+              className="h-[42px] w-full cursor-pointer rounded-xl border border-champagne-300 bg-white/70"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-ink-600">Border Radius</label>
+            <select
+              value={d.borderRadius}
+              onChange={(e) => set('borderRadius', e.target.value)}
+              className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500"
+            >
+              {BORDER_RADIUS_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-ink-600">Body Text Color</label>
+            <input
+              type="color"
+              value={d.bodyTextColor}
+              onChange={(e) => set('bodyTextColor', e.target.value)}
+              className="h-[42px] w-full cursor-pointer rounded-xl border border-champagne-300 bg-white/70"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-ink-600">Body Alignment</label>
+            <select
+              value={d.bodyAlign}
+              onChange={(e) => set('bodyAlign', e.target.value)}
+              className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500"
+            >
+              {BODY_ALIGN_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-ink-600">Button Shape</label>
+            <select
+              value={d.buttonShape}
+              onChange={(e) => set('buttonShape', e.target.value)}
+              className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500"
+            >
+              {BUTTON_SHAPE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-ink-600">Font</label>
+            <select
+              value={d.fontFamily}
+              onChange={(e) => set('fontFamily', e.target.value)}
+              className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500"
+            >
+              {FONT_FAMILY_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EmailPreviewCard({ design, logoText, bodyText, bodyIsHtml, ctaText, ctaColor }) {
+  const s = previewStyles(design);
+  return (
+    <div
+      className="mx-auto max-w-md overflow-hidden"
+      style={{ fontFamily: s.fontFamily, border: `1px solid ${s.borderColor}`, borderRadius: s.borderRadius }}
+    >
+      <div
+        className="flex items-center justify-center gap-2 py-5 text-lg font-semibold"
+        style={{ backgroundColor: s.headerBgColor, color: s.headerTextColor }}
+      >
+        <ImageIcon size={16} />
+        <span>{logoText}</span>
+      </div>
+      <div className="space-y-4 px-6 py-8" style={{ textAlign: s.bodyAlign }}>
+        {bodyIsHtml ? (
+          <div
+            className="text-sm leading-relaxed [&_a]:underline [&_ul]:list-disc [&_ul]:pl-5"
+            style={{ color: s.bodyTextColor }}
+            dangerouslySetInnerHTML={{ __html: bodyText }}
+          />
+        ) : (
+          <p className="whitespace-pre-wrap text-sm leading-relaxed" style={{ color: s.bodyTextColor }}>
+            {bodyText}
+          </p>
+        )}
+        {ctaText && (
+          <button
+            className="px-6 py-2.5 text-sm font-medium text-white shadow-soft"
+            style={{ backgroundColor: ctaColor, borderRadius: s.buttonRadius }}
+          >
+            {ctaText}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tab 1: Confirmation Email - the single per-workspace branding used on the
+// patient booking confirmation, distinct from the campaign template library
+// below.
+// ---------------------------------------------------------------------------
+const EMPTY_CONFIRMATION_FORM = {
+  logoText: '',
+  bodyTemplate: '',
+  ctaText: '',
+  ctaColor: '#B76E79',
+  ctaUrl: '',
+  design: DEFAULT_DESIGN,
+};
+
 function ConfirmationEmailEditor() {
-  const [form, setForm] = useState({ logoText: '', bodyTemplate: '', ctaText: '', ctaColor: '#B76E79', ctaUrl: '' });
+  const [form, setForm] = useState(EMPTY_CONFIRMATION_FORM);
+  const [subTab, setSubTab] = useState('content');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -91,7 +315,7 @@ function ConfirmationEmailEditor() {
     let cancelled = false;
     fetchEmailTemplate()
       .then((template) => {
-        if (!cancelled) setForm(template);
+        if (!cancelled) setForm({ ...EMPTY_CONFIRMATION_FORM, ...template });
       })
       .catch((err) => {
         if (!cancelled) setError(err.message);
@@ -113,12 +337,17 @@ function ConfirmationEmailEditor() {
     update('bodyTemplate', `${form.bodyTemplate} ${tag}`.trim());
   }
 
+  function applyPreset(preset) {
+    setForm((f) => ({ ...f, design: preset.design, ctaColor: preset.ctaColor }));
+    setSaved(false);
+  }
+
   async function handleSave() {
     setSaving(true);
     setError('');
     try {
       const updated = await saveEmailTemplate(form);
-      setForm(updated);
+      setForm({ ...EMPTY_CONFIRMATION_FORM, ...updated });
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
     } catch (err) {
@@ -137,106 +366,125 @@ function ConfirmationEmailEditor() {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
-      <div className="glass-card p-6 lg:col-span-2">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-ink">Content</h3>
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="flex items-center gap-1.5 rounded-xl bg-ink px-4 py-2 text-sm font-medium text-white transition hover:bg-ink-600 disabled:opacity-60"
-          >
-            {saved ? <Check size={15} /> : null}
-            {saving ? 'Saving…' : saved ? 'Saved' : 'Save Template'}
-          </button>
+    <div className="space-y-6">
+      <PresetGallery onSelect={applyPreset} />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
+        <div className="lg:col-span-2">
+          <div className="glass-card p-6">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div className="flex gap-1 rounded-xl border border-champagne-300 bg-white/70 p-1">
+                {[
+                  { key: 'content', label: 'Content' },
+                  { key: 'design', label: 'Design' },
+                ].map((t) => (
+                  <button
+                    key={t.key}
+                    onClick={() => setSubTab(t.key)}
+                    className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                      subTab === t.key ? 'bg-ink text-white' : 'text-ink-600 hover:bg-champagne-100'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={handleSave}
+                disabled={saving}
+                className="flex shrink-0 items-center gap-1.5 rounded-xl bg-ink px-4 py-2 text-sm font-medium text-white transition hover:bg-ink-600 disabled:opacity-60"
+              >
+                {saved ? <Check size={15} /> : null}
+                {saving ? 'Saving…' : saved ? 'Saved' : 'Save Template'}
+              </button>
+            </div>
+
+            {error && <p className="mb-4 rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-600">{error}</p>}
+
+            {subTab === 'content' ? (
+              <div className="space-y-4">
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-ink-600">Header Logo Text</label>
+                  <input
+                    value={form.logoText}
+                    onChange={(e) => update('logoText', e.target.value)}
+                    placeholder="Your clinic name"
+                    className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-ink-600">Body Text</label>
+                  <textarea
+                    rows={5}
+                    value={form.bodyTemplate}
+                    onChange={(e) => update('bodyTemplate', e.target.value)}
+                    className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
+                  />
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {PLACEHOLDER_TAGS.map((tag) => (
+                      <button
+                        key={tag}
+                        onClick={() => insertTag(tag)}
+                        className="rounded-full border border-champagne-300 px-2.5 py-1 text-xs text-ink-600 transition hover:border-rosegold-400 hover:text-rosegold-700"
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-ink-600">CTA Button Text</label>
+                    <input
+                      value={form.ctaText}
+                      onChange={(e) => update('ctaText', e.target.value)}
+                      className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-ink-600">CTA Color</label>
+                    <input
+                      type="color"
+                      value={form.ctaColor}
+                      onChange={(e) => update('ctaColor', e.target.value)}
+                      className="h-[42px] w-full cursor-pointer rounded-xl border border-champagne-300 bg-white/70"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-ink-600">CTA Button Link</label>
+                  <input
+                    value={form.ctaUrl}
+                    onChange={(e) => update('ctaUrl', e.target.value)}
+                    placeholder="https://your-clinic.com/book"
+                    className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
+                  />
+                </div>
+              </div>
+            ) : (
+              <DesignFields design={form.design} onChange={(design) => update('design', design)} />
+            )}
+          </div>
         </div>
 
-        {error && <p className="mb-4 rounded-xl bg-red-50 px-3 py-2.5 text-sm text-red-600">{error}</p>}
-
-        <div className="space-y-4">
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-ink-600">Header Logo Text</label>
-            <input
-              value={form.logoText}
-              onChange={(e) => update('logoText', e.target.value)}
-              placeholder="Your clinic name"
-              className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
+        <div className="lg:col-span-3">
+          <p className="mb-3 text-sm font-semibold text-ink">Live Preview</p>
+          <div className="glass-card p-6">
+            <EmailPreviewCard
+              design={form.design}
+              logoText={form.logoText}
+              bodyText={form.bodyTemplate}
+              ctaText={form.ctaText}
+              ctaColor={form.ctaColor}
             />
           </div>
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-ink-600">Body Text</label>
-            <textarea
-              rows={5}
-              value={form.bodyTemplate}
-              onChange={(e) => update('bodyTemplate', e.target.value)}
-              className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
-            />
-            <div className="mt-2 flex flex-wrap gap-2">
-              {PLACEHOLDER_TAGS.map((tag) => (
-                <button
-                  key={tag}
-                  onClick={() => insertTag(tag)}
-                  className="rounded-full border border-champagne-300 px-2.5 py-1 text-xs text-ink-600 transition hover:border-rosegold-400 hover:text-rosegold-700"
-                >
-                  {tag}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-ink-600">CTA Button Text</label>
-              <input
-                value={form.ctaText}
-                onChange={(e) => update('ctaText', e.target.value)}
-                className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-ink-600">CTA Color</label>
-              <input
-                type="color"
-                value={form.ctaColor}
-                onChange={(e) => update('ctaColor', e.target.value)}
-                className="h-[42px] w-full cursor-pointer rounded-xl border border-champagne-300 bg-white/70"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-ink-600">CTA Button Link</label>
-            <input
-              value={form.ctaUrl}
-              onChange={(e) => update('ctaUrl', e.target.value)}
-              placeholder="https://your-clinic.com/book"
-              className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
-            />
-          </div>
+          <p className="mt-3 text-center text-xs text-ink-400">
+            This is what patients see in their confirmation email.
+          </p>
         </div>
-      </div>
-
-      <div className="lg:col-span-3">
-        <p className="mb-3 text-sm font-semibold text-ink">Live Preview</p>
-        <div className="glass-card mx-auto max-w-md overflow-hidden p-0">
-          <div className="flex items-center justify-center gap-2 border-b border-champagne-200 bg-champagne-100/70 py-5">
-            <ImageIcon size={16} className="text-rosegold-500" />
-            <span className="font-serif text-lg font-semibold text-ink">{form.logoText}</span>
-          </div>
-          <div className="space-y-4 px-6 py-8 text-center">
-            <p className="text-sm leading-relaxed text-ink-600">{form.bodyTemplate}</p>
-            <button
-              className="rounded-full px-6 py-2.5 text-sm font-medium text-white shadow-soft"
-              style={{ backgroundColor: form.ctaColor }}
-            >
-              {form.ctaText}
-            </button>
-          </div>
-        </div>
-        <p className="mt-3 text-center text-xs text-ink-400">
-          This is what patients see in their confirmation email.
-        </p>
       </div>
     </div>
   );
@@ -246,7 +494,18 @@ function ConfirmationEmailEditor() {
 // Tab 2: Campaign Templates - the reusable, named template library used by
 // campaigns and the automated follow-up job.
 // ---------------------------------------------------------------------------
-const EMPTY_TEMPLATE_FORM = { name: '', subject: '', bodyHtml: '', category: 'campaign' };
+const EMPTY_TEMPLATE_FORM = {
+  name: '',
+  subject: '',
+  category: 'campaign',
+  mode: 'design',
+  design: DEFAULT_DESIGN,
+  content: '',
+  ctaText: '',
+  ctaColor: '#B76E79',
+  ctaUrl: '',
+  bodyHtml: '',
+};
 
 function CampaignTemplatesTab({ templates, loading, error, onCreated, onUpdated }) {
   const [modalOpen, setModalOpen] = useState(false);
@@ -266,9 +525,28 @@ function CampaignTemplatesTab({ templates, loading, error, onCreated, onUpdated 
 
   function openEdit(template) {
     setEditingId(template.id);
-    setForm({ name: template.name, subject: template.subject, bodyHtml: template.bodyHtml, category: template.category });
+    setForm({
+      ...EMPTY_TEMPLATE_FORM,
+      name: template.name,
+      subject: template.subject,
+      category: template.category,
+      bodyHtml: template.bodyHtml,
+      // A saved `design` means this template was built with the designer -
+      // reopen it there. Otherwise (legacy, or last saved as raw HTML) open
+      // in Custom HTML mode so the original markup is never silently lost.
+      mode: template.design ? 'design' : 'html',
+      design: template.design || DEFAULT_DESIGN,
+      content: template.content || '',
+      ctaText: template.ctaText || '',
+      ctaColor: template.ctaColor || '#B76E79',
+      ctaUrl: template.ctaUrl || '',
+    });
     setFormError('');
     setModalOpen(true);
+  }
+
+  function applyPreset(preset) {
+    setForm((f) => ({ ...f, design: preset.design, ctaColor: preset.ctaColor }));
   }
 
   async function handleSubmit(e) {
@@ -276,11 +554,25 @@ function CampaignTemplatesTab({ templates, loading, error, onCreated, onUpdated 
     setFormError('');
     setSaving(true);
     try {
+      const payload =
+        form.mode === 'design'
+          ? {
+              name: form.name,
+              subject: form.subject,
+              category: form.category,
+              design: form.design,
+              content: form.content,
+              ctaText: form.ctaText,
+              ctaColor: form.ctaColor,
+              ctaUrl: form.ctaUrl,
+            }
+          : { name: form.name, subject: form.subject, category: form.category, bodyHtml: form.bodyHtml };
+
       if (editingId) {
-        const updated = await updateCampaignTemplate(editingId, form);
+        const updated = await updateCampaignTemplate(editingId, payload);
         onUpdated(updated);
       } else {
-        const created = await createCampaignTemplate(form);
+        const created = await createCampaignTemplate(payload);
         onCreated(created);
       }
       setModalOpen(false);
@@ -383,7 +675,12 @@ function CampaignTemplatesTab({ templates, loading, error, onCreated, onUpdated 
         </div>
       )}
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editingId ? 'Edit Template' : 'New Template'}>
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingId ? 'Edit Template' : 'New Template'}
+        size="xl"
+      >
         <form onSubmit={handleSubmit} className="space-y-4">
           {formError && <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-600">{formError}</p>}
 
@@ -430,29 +727,117 @@ function CampaignTemplatesTab({ templates, loading, error, onCreated, onUpdated 
             </div>
           </div>
 
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-ink-600">Body (HTML)</label>
-            <textarea
-              required
-              rows={8}
-              value={form.bodyHtml}
-              onChange={(e) => setForm((f) => ({ ...f, bodyHtml: e.target.value }))}
-              placeholder="<p>Hi {{patient.firstName}}, ...</p>"
-              className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 font-mono text-xs outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
-            />
-            <div className="mt-2 flex flex-wrap gap-2">
-              {['{{patient.firstName}}', '{{clinic.name}}', '{{appointment.date}}'].map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => setForm((f) => ({ ...f, bodyHtml: `${f.bodyHtml} ${tag}`.trim() }))}
-                  className="rounded-full border border-champagne-300 px-2.5 py-1 text-xs text-ink-600 transition hover:border-rosegold-400 hover:text-rosegold-700"
-                >
-                  {tag}
-                </button>
-              ))}
-            </div>
+          <div className="flex gap-1 rounded-xl border border-champagne-300 bg-white/70 p-1 w-fit">
+            {[
+              { key: 'design', label: 'Design' },
+              { key: 'html', label: 'Custom HTML' },
+            ].map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, mode: m.key }))}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                  form.mode === m.key ? 'bg-ink text-white' : 'text-ink-600 hover:bg-champagne-100'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
           </div>
+
+          {form.mode === 'design' ? (
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
+              <div className="space-y-4 lg:col-span-3">
+                <PresetGallery onSelect={applyPreset} />
+
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-ink-600">Email Message</label>
+                  <p className="mb-1.5 text-xs text-ink-400">
+                    Write it like a normal email - use the toolbar for bold/italic/links/bullets, no HTML needed.
+                  </p>
+                  <RichTextEditor
+                    value={form.content}
+                    onChange={(html) => setForm((f) => ({ ...f, content: html }))}
+                    placeholder="Hi {{patient.firstName}}, ..."
+                    mergeTags={['{{patient.firstName}}', '{{clinic.name}}', '{{appointment.date}}']}
+                    resetKey={editingId ?? 'new'}
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-4">
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-ink-600">Button Text</label>
+                    <input
+                      value={form.ctaText}
+                      onChange={(e) => setForm((f) => ({ ...f, ctaText: e.target.value }))}
+                      placeholder="Book Now (optional)"
+                      className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-ink-600">Button Color</label>
+                    <input
+                      type="color"
+                      value={form.ctaColor}
+                      onChange={(e) => setForm((f) => ({ ...f, ctaColor: e.target.value }))}
+                      className="h-[42px] w-full cursor-pointer rounded-xl border border-champagne-300 bg-white/70"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-sm font-medium text-ink-600">Button Link</label>
+                    <input
+                      value={form.ctaUrl}
+                      onChange={(e) => setForm((f) => ({ ...f, ctaUrl: e.target.value }))}
+                      placeholder="https://…"
+                      className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
+                    />
+                  </div>
+                </div>
+
+                <DesignStylePanel design={form.design} onChange={(design) => setForm((f) => ({ ...f, design }))} />
+              </div>
+
+              <div className="lg:col-span-2">
+                <div className="lg:sticky lg:top-0">
+                  <p className="mb-2 text-sm font-semibold text-ink">Live Preview</p>
+                  <div className="glass-card p-5">
+                    <EmailPreviewCard
+                      design={form.design}
+                      logoText={form.name}
+                      bodyText={renderSample(form.content)}
+                      bodyIsHtml
+                      ctaText={form.ctaText}
+                      ctaColor={form.ctaColor}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-ink-600">Body (HTML)</label>
+              <textarea
+                required
+                rows={8}
+                value={form.bodyHtml}
+                onChange={(e) => setForm((f) => ({ ...f, bodyHtml: e.target.value }))}
+                placeholder="<p>Hi {{patient.firstName}}, ...</p>"
+                className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 font-mono text-xs outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
+              />
+              <div className="mt-2 flex flex-wrap gap-2">
+                {['{{patient.firstName}}', '{{clinic.name}}', '{{appointment.date}}'].map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, bodyHtml: `${f.bodyHtml} ${tag}`.trim() }))}
+                    className="rounded-full border border-champagne-300 px-2.5 py-1 text-xs text-ink-600 transition hover:border-rosegold-400 hover:text-rosegold-700"
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-2">
             <button
@@ -832,7 +1217,431 @@ function AudienceSendTab({ templates, campaigns, setCampaigns }) {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 4: Analytics - top stat cards + patient email activity table.
+// Tab 4: Sequences - multi-step drip emails, auto-enrolled off real CRM
+// events (form submitted / appointment booked / procedure completed).
+// "Open = stop": a patient who opens any step is pulled out of the drip.
+// ---------------------------------------------------------------------------
+const TRIGGER_LABELS = {
+  form_submitted: 'Form Submitted',
+  appointment_booked: 'Appointment Booked',
+  post_treatment: 'Post-Treatment',
+};
+const TRIGGER_EVENTS = Object.keys(TRIGGER_LABELS);
+
+const ENROLLMENT_STATUS_LABELS = {
+  active: 'Active',
+  completed: 'Completed',
+  stopped_opened: 'Stopped (Opened)',
+  stopped_bounced: 'Stopped (Bounced)',
+};
+const ENROLLMENT_STATUS_TONE = {
+  active: 'warning',
+  completed: 'success',
+  stopped_opened: 'info',
+  stopped_bounced: 'danger',
+};
+
+const STEP_STATUS_LABELS = { pending: 'Pending', sent: 'Sent', skipped: 'Skipped', failed: 'Failed' };
+const STEP_STATUS_TONE = { pending: 'neutral', sent: 'success', skipped: 'neutral', failed: 'danger' };
+
+const EMPTY_STEP = { delayHours: 24, subject: '', bodyHtml: '' };
+const EMPTY_SEQUENCE_FORM = {
+  title: '',
+  description: '',
+  triggerEvent: 'form_submitted',
+  steps: [{ ...EMPTY_STEP }],
+};
+
+function SequenceEnrollmentsDrawer({ sequence, onClose }) {
+  const [enrollments, setEnrollments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!sequence) return;
+    let cancelled = false;
+    setLoading(true);
+    fetchSequenceEnrollments(sequence.id)
+      .then((data) => {
+        if (!cancelled) setEnrollments(data);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sequence]);
+
+  return (
+    <Drawer open={!!sequence} onClose={onClose} title={sequence ? `${sequence.title} — Enrollments` : ''}>
+      {loading && (
+        <div className="flex items-center justify-center gap-2 py-16 text-sm text-ink-400">
+          <Loader2 size={16} className="animate-spin" /> Loading enrollments…
+        </div>
+      )}
+      {!loading && error && <p className="py-8 text-center text-sm text-red-600">{error}</p>}
+      {!loading && !error && (
+        <div className="space-y-4">
+          {enrollments.map((e) => (
+            <div key={e.id} className="rounded-xl border border-champagne-200 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-medium text-ink">{e.patientName}</p>
+                  <p className="text-xs text-ink-400">{e.patientEmail}</p>
+                </div>
+                <Badge tone={ENROLLMENT_STATUS_TONE[e.status]}>{ENROLLMENT_STATUS_LABELS[e.status]}</Badge>
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {e.steps.map((s) => (
+                  <span
+                    key={s.stepNumber}
+                    className="flex items-center gap-1 rounded-full bg-champagne-100 px-2 py-1 text-[11px] text-ink-600"
+                  >
+                    Step {s.stepNumber}
+                    <Badge tone={STEP_STATUS_TONE[s.status]}>{STEP_STATUS_LABELS[s.status]}</Badge>
+                  </span>
+                ))}
+              </div>
+            </div>
+          ))}
+          {enrollments.length === 0 && (
+            <p className="py-8 text-center text-sm text-ink-400">No one has been enrolled in this sequence yet.</p>
+          )}
+        </div>
+      )}
+    </Drawer>
+  );
+}
+
+function SequencesTab() {
+  const [sequences, setSequences] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [toggleError, setToggleError] = useState('');
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [form, setForm] = useState(EMPTY_SEQUENCE_FORM);
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const [viewingSequence, setViewingSequence] = useState(null);
+
+  function load() {
+    setLoading(true);
+    fetchSequences()
+      .then(setSequences)
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  function openCreate() {
+    setEditingId(null);
+    setForm(EMPTY_SEQUENCE_FORM);
+    setFormError('');
+    setModalOpen(true);
+  }
+
+  function openEdit(sequence) {
+    setEditingId(sequence.id);
+    setForm({
+      title: sequence.title,
+      description: sequence.description,
+      triggerEvent: sequence.triggerEvent,
+      steps: sequence.steps.map(({ delayHours, subject, bodyHtml }) => ({ delayHours, subject, bodyHtml })),
+    });
+    setFormError('');
+    setModalOpen(true);
+  }
+
+  function updateStep(index, field, value) {
+    setForm((f) => ({
+      ...f,
+      steps: f.steps.map((s, i) => (i === index ? { ...s, [field]: value } : s)),
+    }));
+  }
+
+  function addStep() {
+    setForm((f) => ({ ...f, steps: [...f.steps, { ...EMPTY_STEP }] }));
+  }
+
+  function removeStep(index) {
+    setForm((f) => ({ ...f, steps: f.steps.filter((_, i) => i !== index) }));
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setFormError('');
+    setSaving(true);
+    try {
+      const payload = { ...form, steps: form.steps.map((s) => ({ ...s, delayHours: Number(s.delayHours) })) };
+      if (editingId) {
+        const updated = await updateSequence(editingId, payload);
+        setSequences((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      } else {
+        const created = await createSequence(payload);
+        setSequences((prev) => [created, ...prev]);
+      }
+      setModalOpen(false);
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggleActive(sequence) {
+    setToggleError('');
+    try {
+      const updated = await setSequenceActive(sequence.id, !sequence.isActive);
+      setSequences((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    } catch (err) {
+      setToggleError(err.message);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-ink-400">
+          Multi-step drip emails, auto-enrolled the moment a patient submits the intake form, books an appointment,
+          or finishes a treatment. A patient who opens any step is pulled out of the drip automatically.
+        </p>
+        <button
+          onClick={openCreate}
+          className="flex shrink-0 items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-sm font-medium text-white transition hover:bg-ink-600"
+        >
+          <Plus size={16} /> New Sequence
+        </button>
+      </div>
+
+      {toggleError && <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-600">{toggleError}</p>}
+
+      {loading && (
+        <div className="glass-card flex items-center justify-center gap-2 py-16 text-sm text-ink-400">
+          <Loader2 size={16} className="animate-spin" /> Loading sequences…
+        </div>
+      )}
+      {!loading && error && <div className="glass-card px-5 py-8 text-center text-sm text-red-600">{error}</div>}
+
+      {!loading && !error && (
+        <div className="glass-card overflow-hidden">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-champagne-200 bg-champagne-100/60 text-xs uppercase tracking-wide text-ink-400">
+              <tr>
+                <th className="px-5 py-3 font-medium">Name</th>
+                <th className="px-5 py-3 font-medium">Trigger</th>
+                <th className="px-5 py-3 font-medium">Steps</th>
+                <th className="px-5 py-3 font-medium">Enrollment</th>
+                <th className="px-5 py-3 font-medium">Status</th>
+                <th className="px-5 py-3 font-medium">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sequences.map((s) => (
+                <tr key={s.id} className="border-b border-champagne-100 transition hover:bg-champagne-100/50">
+                  <td className="px-5 py-3.5 font-medium text-ink">{s.title}</td>
+                  <td className="px-5 py-3.5">
+                    <Badge tone="neutral">{TRIGGER_LABELS[s.triggerEvent] || s.triggerEvent}</Badge>
+                  </td>
+                  <td className="px-5 py-3.5 text-ink-600">{s.steps.length}</td>
+                  <td className="px-5 py-3.5 text-xs text-ink-600">
+                    <span title="Active">{s.stats.active} active</span> ·{' '}
+                    <span title="Completed">{s.stats.completed} done</span> ·{' '}
+                    <span title="Opened (stopped)">{s.stats.opened} opened</span> ·{' '}
+                    <span title="Bounced">{s.stats.bounced} bounced</span>
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <div className="flex items-center gap-2.5">
+                      <Toggle checked={s.isActive} onChange={() => toggleActive(s)} label={`Toggle ${s.title}`} />
+                      <span className={s.isActive ? 'text-sage-600' : 'text-ink-400'}>
+                        {s.isActive ? 'Active' : 'Inactive'}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => setViewingSequence(s)}
+                        className="flex items-center gap-1.5 rounded-lg border border-champagne-300 px-2.5 py-1.5 text-xs font-medium text-ink-600 transition hover:border-rosegold-400 hover:text-rosegold-700"
+                      >
+                        <Users size={13} /> Enrollments
+                      </button>
+                      <button
+                        onClick={() => openEdit(s)}
+                        className="flex items-center gap-1.5 rounded-lg border border-champagne-300 px-2.5 py-1.5 text-xs font-medium text-ink-600 transition hover:border-rosegold-400 hover:text-rosegold-700"
+                      >
+                        <Pencil size={13} /> Edit
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {sequences.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-5 py-8 text-center text-ink-400">
+                    No sequences yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingId ? 'Edit Sequence' : 'New Sequence'}
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {formError && <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-600">{formError}</p>}
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-ink-600">Sequence Name</label>
+              <input
+                required
+                value={form.title}
+                onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                placeholder="Post-Treatment Nurture"
+                className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-ink-600">Trigger</label>
+              <select
+                value={form.triggerEvent}
+                onChange={(e) => setForm((f) => ({ ...f, triggerEvent: e.target.value }))}
+                className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500"
+              >
+                {TRIGGER_EVENTS.map((t) => (
+                  <option key={t} value={t}>
+                    {TRIGGER_LABELS[t]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-ink-600">Description (optional)</label>
+            <input
+              value={form.description}
+              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+              placeholder="What this drip is for"
+              className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
+            />
+          </div>
+
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <label className="flex items-center gap-1.5 text-sm font-medium text-ink-600">
+                <GitBranch size={14} /> Steps
+              </label>
+              <button
+                type="button"
+                onClick={addStep}
+                className="flex items-center gap-1 rounded-lg border border-champagne-300 px-2.5 py-1 text-xs font-medium text-ink-600 transition hover:border-rosegold-400 hover:text-rosegold-700"
+              >
+                <Plus size={12} /> Add Step
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {form.steps.map((step, index) => (
+                <div key={index} className="rounded-xl border border-champagne-300 bg-white/50 p-3.5">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-medium text-ink-600">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-champagne-200 text-[11px]">
+                        {index + 1}
+                      </span>
+                      Send after
+                      <input
+                        type="number"
+                        min="0"
+                        value={step.delayHours}
+                        onChange={(e) => updateStep(index, 'delayHours', e.target.value)}
+                        className="w-20 rounded-lg border border-champagne-300 bg-white/70 px-2 py-1 text-xs outline-none focus:border-rosegold-500"
+                      />
+                      hours
+                    </div>
+                    {form.steps.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeStep(index)}
+                        className="rounded-lg p-1 text-ink-300 transition hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    required
+                    value={step.subject}
+                    onChange={(e) => updateStep(index, 'subject', e.target.value)}
+                    placeholder="Subject"
+                    className="mb-2 w-full rounded-lg border border-champagne-300 bg-white/70 px-3 py-2 text-sm outline-none focus:border-rosegold-500"
+                  />
+                  <textarea
+                    required
+                    rows={3}
+                    value={step.bodyHtml}
+                    onChange={(e) => updateStep(index, 'bodyHtml', e.target.value)}
+                    placeholder="<p>Hi {{patient.firstName}}, ...</p>"
+                    className="w-full rounded-lg border border-champagne-300 bg-white/70 px-3 py-2 font-mono text-xs outline-none focus:border-rosegold-500"
+                  />
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {['{{patient.firstName}}', '{{clinic.name}}', '{{appointment.date}}'].map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => updateStep(index, 'bodyHtml', `${step.bodyHtml} ${tag}`.trim())}
+                        className="rounded-full border border-champagne-300 px-2 py-0.5 text-[11px] text-ink-600 transition hover:border-rosegold-400 hover:text-rosegold-700"
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="rounded-xl border border-champagne-300 px-4 py-2.5 text-sm font-medium text-ink-600 hover:bg-champagne-100"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-xl bg-ink px-4 py-2.5 text-sm font-medium text-white hover:bg-ink-600 disabled:opacity-60"
+            >
+              {saving ? 'Saving…' : editingId ? 'Save Changes' : 'Create Sequence'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <SequenceEnrollmentsDrawer sequence={viewingSequence} onClose={() => setViewingSequence(null)} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tab 5: Analytics - top stat cards + patient email activity table.
 // ---------------------------------------------------------------------------
 function AnalyticsTab() {
   const [summary, setSummary] = useState(null);
@@ -1054,6 +1863,7 @@ export default function MarketingPage() {
       {tab === 'Audience & Send' && (
         <AudienceSendTab templates={templates} campaigns={campaigns} setCampaigns={setCampaigns} />
       )}
+      {tab === 'Sequences' && <SequencesTab />}
       {tab === 'Analytics' && <AnalyticsTab />}
     </div>
   );

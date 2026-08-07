@@ -8,6 +8,10 @@ import Invoice, { INVOICE_STATUS_VALUES } from './Invoice.js';
 import PaymentTransaction, { PAYMENT_METHOD_VALUES } from './PaymentTransaction.js';
 import MailboxConfig from './MailboxConfig.js';
 import MarketingSequence, { MARKETING_TRIGGER_EVENTS } from './MarketingSequence.js';
+import SequenceEnrollment, {
+  SEQUENCE_ENROLLMENT_STATUS_VALUES,
+  SEQUENCE_STEP_STATUS_VALUES,
+} from './SequenceEnrollment.js';
 import IntakeForm from './IntakeForm.js';
 import RevenueAnalyticsCache from './RevenueAnalyticsCache.js';
 import Deal, { DEAL_STAGE_VALUES, DEAL_SOURCE_VALUES, VISIT_STATUS_VALUES } from './Deal.js';
@@ -28,6 +32,7 @@ export {
   PaymentTransaction,
   MailboxConfig,
   MarketingSequence,
+  SequenceEnrollment,
   IntakeForm,
   RevenueAnalyticsCache,
   Deal,
@@ -49,6 +54,8 @@ export {
   CAMPAIGN_STATUS_VALUES,
   VISIT_STATUS_VALUES,
   DUTY_STATUS_VALUES,
+  SEQUENCE_ENROLLMENT_STATUS_VALUES,
+  SEQUENCE_STEP_STATUS_VALUES,
 };
 
 export default {
@@ -62,6 +69,7 @@ export default {
   PaymentTransaction,
   MailboxConfig,
   MarketingSequence,
+  SequenceEnrollment,
   IntakeForm,
   RevenueAnalyticsCache,
   Deal,

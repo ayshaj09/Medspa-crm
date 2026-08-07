@@ -1,4 +1,5 @@
 import { EmailLog } from '../models/index.js';
+import { handleStepOpened } from '../services/sequenceService.js';
 
 // A well-known, valid 1x1 transparent GIF, base64-encoded.
 const TRANSPARENT_GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64');
@@ -15,10 +16,17 @@ export async function handleTrackOpen(req, res) {
 
   EmailLog.findOneAndUpdate(
     { trackingId, opened: false },
-    { $set: { opened: true, openedAt: new Date() } }
-  ).catch((err) => {
-    console.error('[tracking] failed to record open:', err.message);
-  });
+    { $set: { opened: true, openedAt: new Date() } },
+    { new: true }
+  )
+    .then((log) => {
+      // Only sequence-step sends carry a sequenceId - campaign/follow-up
+      // opens are unaffected by this.
+      if (log?.sequenceId) return handleStepOpened(log);
+    })
+    .catch((err) => {
+      console.error('[tracking] failed to record open:', err.message);
+    });
 
   res.set({
     'Content-Type': 'image/gif',

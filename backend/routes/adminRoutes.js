@@ -32,6 +32,13 @@ import {
   listEmailLogs,
   triggerManualFollowUp,
 } from '../controllers/adminCampaignsController.js';
+import {
+  listSequences,
+  createSequence,
+  updateSequence,
+  setSequenceActive,
+  listSequenceEnrollments,
+} from '../controllers/adminMarketingSequencesController.js';
 
 const router = Router();
 
@@ -102,6 +109,24 @@ router.get('/campaigns', requireAuth, resolveTenant, requireRole('owner', 'admin
 router.post('/campaigns', requireAuth, resolveTenant, requireRole('owner', 'admin'), createCampaign);
 router.get('/campaigns/:id', requireAuth, resolveTenant, requireRole('owner', 'admin'), getCampaign);
 router.post('/campaigns/:id/send', requireAuth, resolveTenant, requireRole('owner', 'admin'), triggerCampaignSend);
+
+router.get('/marketing-sequences', requireAuth, resolveTenant, requireRole('owner', 'admin'), listSequences);
+router.post('/marketing-sequences', requireAuth, resolveTenant, requireRole('owner', 'admin'), createSequence);
+router.patch('/marketing-sequences/:id', requireAuth, resolveTenant, requireRole('owner', 'admin'), updateSequence);
+router.patch(
+  '/marketing-sequences/:id/active',
+  requireAuth,
+  resolveTenant,
+  requireRole('owner', 'admin'),
+  setSequenceActive
+);
+router.get(
+  '/marketing-sequences/:id/enrollments',
+  requireAuth,
+  resolveTenant,
+  requireRole('owner', 'admin'),
+  listSequenceEnrollments
+);
 
 router.get('/front-desk/schedule', requireAuth, resolveTenant, listTodaysSchedule);
 router.patch('/front-desk/schedule/:id/visit-status', requireAuth, resolveTenant, updateVisitStatus);

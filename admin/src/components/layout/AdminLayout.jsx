@@ -7,7 +7,6 @@ import { fetchLeads, fetchInvoices } from '../../lib/api.js';
 
 const PAGE_TITLES = {
   '/admin/dashboard': 'Executive Overview',
-  '/admin/front-desk': 'Front Desk Portal',
   '/admin/leads': 'New Leads Pipeline',
   '/admin/invoices': 'Invoice & Payment Tracker',
   '/admin/marketing': 'Email & Marketing Automation',

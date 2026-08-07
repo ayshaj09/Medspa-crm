@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { EmailTemplate, DEFAULT_EMAIL_TEMPLATE } from '../models/index.js';
+import { renderDesignHtml, DEFAULT_DESIGN } from './emailDesignService.js';
 
 let transporter = null;
 let transporterChecked = false;
@@ -202,21 +203,14 @@ export async function sendPatientConfirmationEmail({ workspace, patient, deal })
 
   const text = `${bodyText}${ctaUrl ? `\n\n${ctaText}: ${ctaUrl}` : ''}\n\n- ${clinicName}`;
 
-  const ctaMarkup = ctaUrl
-    ? `<a href="${ctaUrl}" style="display: inline-block; background: ${ctaColor}; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 999px; font-size: 14px; font-weight: 600; font-family: Arial, sans-serif;">${ctaText}</a>`
-    : `<span style="display: inline-block; background: ${ctaColor}; color: #ffffff; padding: 12px 28px; border-radius: 999px; font-size: 14px; font-weight: 600; font-family: Arial, sans-serif;">${ctaText}</span>`;
-
-  const html = `
-    <div style="font-family: Georgia, 'Times New Roman', serif; color: #1A1A1A; max-width: 480px; margin: 0 auto; border: 1px solid #EAE1CF; border-radius: 16px; overflow: hidden;">
-      <div style="background: #F9F6F0; text-align: center; padding: 24px 16px; font-size: 20px; font-weight: 600;">
-        ${logoText}
-      </div>
-      <div style="padding: 32px 28px; text-align: center;">
-        <p style="font-size: 15px; line-height: 1.6; white-space: pre-wrap; margin: 0 0 24px;">${bodyText}</p>
-        ${ctaMarkup}
-      </div>
-    </div>
-  `;
+  const html = renderDesignHtml({
+    design: template.design || DEFAULT_DESIGN,
+    logoText,
+    bodyText,
+    ctaText,
+    ctaColor,
+    ctaUrl,
+  });
 
   return dispatchEmail({ to: patient.email, subject, html, text, workspace });
 }

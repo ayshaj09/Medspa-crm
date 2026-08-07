@@ -366,4 +366,49 @@ export async function triggerFollowUp(logId) {
   }
 }
 
+export async function fetchSequences() {
+  try {
+    const { data } = await client.get('/marketing-sequences');
+    return data.sequences;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to load sequences.'));
+  }
+}
+
+export async function createSequence(payload) {
+  try {
+    const { data } = await client.post('/marketing-sequences', payload);
+    return data.sequence;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to create this sequence.'));
+  }
+}
+
+export async function updateSequence(id, payload) {
+  try {
+    const { data } = await client.patch(`/marketing-sequences/${id}`, payload);
+    return data.sequence;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to update this sequence.'));
+  }
+}
+
+export async function setSequenceActive(id, isActive) {
+  try {
+    const { data } = await client.patch(`/marketing-sequences/${id}/active`, { isActive });
+    return data.sequence;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to update this sequence.'));
+  }
+}
+
+export async function fetchSequenceEnrollments(id) {
+  try {
+    const { data } = await client.get(`/marketing-sequences/${id}/enrollments`);
+    return data.enrollments;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error, 'Unable to load enrollments.'));
+  }
+}
+
 export default client;

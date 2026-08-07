@@ -42,6 +42,17 @@ const marketingSequenceSchema = new Schema(
       },
     },
     isActive: { type: Boolean, default: true },
+    // Denormalized mirror, same pattern as Campaign.stats - truth lives on
+    // SequenceEnrollment rows. 'active' isn't stored; it's derived on read
+    // as totalEnrolled - completed - opened - bounced (see
+    // adminMarketingSequencesController.withDerivedStats).
+    stats: {
+      totalEnrolled: { type: Number, default: 0 },
+      sent: { type: Number, default: 0 },
+      completed: { type: Number, default: 0 },
+      opened: { type: Number, default: 0 },
+      bounced: { type: Number, default: 0 },
+    },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true }
