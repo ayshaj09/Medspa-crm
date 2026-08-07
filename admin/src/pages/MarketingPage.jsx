@@ -22,7 +22,8 @@ import Toggle from '../components/ui/Toggle.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import Modal from '../components/ui/Modal.jsx';
 import Drawer from '../components/ui/Drawer.jsx';
-import RichTextEditor from '../components/ui/RichTextEditor.jsx';
+import EmailTemplateBuilder from '../components/email-builder/EmailTemplateBuilder.jsx';
+import { CAMPAIGN_BLOCK_PRESETS } from '../lib/campaignTemplatePresets.js';
 import {
   fetchEmailTemplate,
   saveEmailTemplate,
@@ -513,130 +514,49 @@ function ConfirmationEmailEditor() {
 
 // ---------------------------------------------------------------------------
 // Tab 2: Campaign Templates - the reusable, named template library used by
-// campaigns and the automated follow-up job.
+// campaigns and the automated follow-up job. Editing happens in the
+// drag-and-drop EmailTemplateBuilder (its own full-screen modal) rather than
+// a form embedded in this page - see admin/src/components/email-builder.
 // ---------------------------------------------------------------------------
-const EMPTY_TEMPLATE_FORM = {
-  name: '',
-  subject: '',
-  category: 'campaign',
-  mode: 'design',
-  design: DEFAULT_DESIGN,
-  content: '',
-  headerText: '',
-  ctaText: '',
-  ctaColor: '#B76E79',
-  ctaUrl: '',
-  bodyHtml: '',
-};
-
 function CampaignTemplatesTab({ templates, loading, error, onCreated, onUpdated }) {
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(EMPTY_TEMPLATE_FORM);
-  const [formError, setFormError] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [builderOpen, setBuilderOpen] = useState(false);
+  const [editingTemplate, setEditingTemplate] = useState(null);
   const [previewTemplate, setPreviewTemplate] = useState(null);
   const [toggleError, setToggleError] = useState('');
-  // Bumped on every "fresh form" open (create, edit, or start-from-preset) so
-  // RichTextEditor knows to re-seed its contentEditable DOM from `content` -
-  // it deliberately ignores state changes otherwise (see RichTextEditor.jsx).
-  const [formVersion, setFormVersion] = useState(0);
+
+  const builderCategories = useMemo(
+    () => CAMPAIGN_TEMPLATE_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] })),
+    []
+  );
 
   function openCreate() {
-    setEditingId(null);
-    setForm(EMPTY_TEMPLATE_FORM);
-    setFormError('');
-    setFormVersion((v) => v + 1);
-    setModalOpen(true);
+    setEditingTemplate(null);
+    setBuilderOpen(true);
   }
 
   function openEdit(template) {
-    setEditingId(template.id);
-    setForm({
-      ...EMPTY_TEMPLATE_FORM,
-      name: template.name,
-      subject: template.subject,
-      category: template.category,
-      bodyHtml: template.bodyHtml,
-      // A saved `design` means this template was built with the designer -
-      // reopen it there. Otherwise (legacy, or last saved as raw HTML) open
-      // in Custom HTML mode so the original markup is never silently lost.
-      mode: template.design ? 'design' : 'html',
-      design: template.design || DEFAULT_DESIGN,
-      content: template.content || '',
-      headerText: template.headerText || '',
-      ctaText: template.ctaText || '',
-      ctaColor: template.ctaColor || '#B76E79',
-      ctaUrl: template.ctaUrl || '',
-    });
-    setFormError('');
-    setFormVersion((v) => v + 1);
-    setModalOpen(true);
+    setEditingTemplate(template);
+    setBuilderOpen(true);
   }
 
-  // Main-page gallery: opens a brand-new template already filled in with the
-  // preset's design AND ready-to-send sample copy, so picking one feels like
-  // starting from a real template, not just a color swatch.
-  function startFromPreset(preset) {
-    setEditingId(null);
-    setForm({
-      ...EMPTY_TEMPLATE_FORM,
-      name: preset.campaignUseCase || preset.name,
-      category: preset.campaignCategory || 'campaign',
-      subject: preset.sampleSubject || '',
-      mode: 'design',
-      design: preset.design,
-      content: preset.sampleContent || '',
-      headerText: preset.sampleHeaderText || '',
-      ctaText: preset.sampleCtaText || '',
-      ctaColor: preset.ctaColor,
-    });
-    setFormError('');
-    setFormVersion((v) => v + 1);
-    setModalOpen(true);
-  }
-
-  // In-modal gallery (mid-edit): only reskins colors, never touches copy
-  // already typed - swapping `content` here wouldn't even show up in the
-  // rich-text editor without also remounting it (and remounting mid-typing
-  // would be a jarring way to lose your cursor position).
-  function applyPreset(preset) {
-    setForm((f) => ({ ...f, design: preset.design, ctaColor: preset.ctaColor }));
-  }
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setFormError('');
-    setSaving(true);
-    try {
-      const payload =
-        form.mode === 'design'
-          ? {
-              name: form.name,
-              subject: form.subject,
-              category: form.category,
-              design: form.design,
-              content: form.content,
-              headerText: form.headerText,
-              ctaText: form.ctaText,
-              ctaColor: form.ctaColor,
-              ctaUrl: form.ctaUrl,
-            }
-          : { name: form.name, subject: form.subject, category: form.category, bodyHtml: form.bodyHtml };
-
-      if (editingId) {
-        const updated = await updateCampaignTemplate(editingId, payload);
-        onUpdated(updated);
-      } else {
-        const created = await createCampaignTemplate(payload);
-        onCreated(created);
-      }
-      setModalOpen(false);
-    } catch (err) {
-      setFormError(err.message);
-    } finally {
-      setSaving(false);
+  // The builder's own Save button awaits this and shows its internal error
+  // banner if it throws - createCampaignTemplate/updateCampaignTemplate
+  // already throw a proper Error on failure, so no extra try/catch needed.
+  async function handleBuilderSave(payload) {
+    const apiPayload = {
+      name: payload.name,
+      subject: payload.subject,
+      bodyHtml: payload.body,
+      category: payload.category,
+    };
+    if (editingTemplate) {
+      const updated = await updateCampaignTemplate(editingTemplate.id, apiPayload);
+      onUpdated(updated);
+    } else {
+      const created = await createCampaignTemplate(apiPayload);
+      onCreated(created);
     }
+    setBuilderOpen(false);
   }
 
   async function toggleActive(template) {
@@ -651,12 +571,11 @@ function CampaignTemplatesTab({ templates, loading, error, onCreated, onUpdated 
 
   return (
     <div className="space-y-5">
-      <PresetGallery showUseCase onSelect={startFromPreset} />
-
       <div className="flex items-center justify-between">
         <p className="text-sm text-ink-400">
           Reusable templates for campaigns and the automated 3-day unopened follow-up. Follow-ups always use the
-          most recently created active <Badge tone="success">Nurture</Badge> template.
+          most recently created active <Badge tone="success">Nurture</Badge> template. Click "New Template" for a
+          full drag-and-drop email designer with ready-made layouts to start from.
         </p>
         <button
           onClick={openCreate}
@@ -733,202 +652,24 @@ function CampaignTemplatesTab({ templates, loading, error, onCreated, onUpdated 
         </div>
       )}
 
-      <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editingId ? 'Edit Template' : 'New Template'}
-        size="xl"
-      >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {formError && <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-600">{formError}</p>}
-
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-ink-600">Template Name</label>
-            <input
-              required
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              placeholder="3-Day Unopened Follow-Up"
-              className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-ink-600">Category</label>
-              <select
-                value={form.category}
-                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-                className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500"
-              >
-                {CAMPAIGN_TEMPLATE_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {CATEGORY_LABELS[c]}
-                  </option>
-                ))}
-              </select>
-              {form.category === 'nurture' && (
-                <p className="mt-1 text-xs text-ink-400">
-                  The most recently created active Nurture template is used for automated follow-ups.
-                </p>
-              )}
-            </div>
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-ink-600">Subject</label>
-              <input
-                required
-                value={form.subject}
-                onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))}
-                placeholder="We miss you, {{patient.firstName}}!"
-                className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
-              />
-            </div>
-          </div>
-
-          <div className="flex gap-1 rounded-xl border border-champagne-300 bg-white/70 p-1 w-fit">
-            {[
-              { key: 'design', label: 'Design' },
-              { key: 'html', label: 'Custom HTML' },
-            ].map((m) => (
-              <button
-                key={m.key}
-                type="button"
-                onClick={() => setForm((f) => ({ ...f, mode: m.key }))}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
-                  form.mode === m.key ? 'bg-ink text-white' : 'text-ink-600 hover:bg-champagne-100'
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-
-          {form.mode === 'design' ? (
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
-              <div className="space-y-4 lg:col-span-3">
-                <PresetGallery onSelect={applyPreset} />
-
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink-600">Header Text</label>
-                  <p className="mb-1.5 text-xs text-ink-400">
-                    Shown inside the colored header bar below (e.g. your clinic name).
-                  </p>
-                  <input
-                    value={form.headerText}
-                    onChange={(e) => setForm((f) => ({ ...f, headerText: e.target.value }))}
-                    placeholder="{{clinic.name}}"
-                    className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink-600">Email Message</label>
-                  <p className="mb-1.5 text-xs text-ink-400">
-                    Write it like a normal email - use the toolbar for bold/italic/links/bullets, no HTML needed.
-                  </p>
-                  <RichTextEditor
-                    value={form.content}
-                    onChange={(html) => setForm((f) => ({ ...f, content: html }))}
-                    placeholder="Hi {{patient.firstName}}, ..."
-                    mergeTags={['{{patient.firstName}}', '{{clinic.name}}', '{{appointment.date}}']}
-                    resetKey={formVersion}
-                  />
-                </div>
-
-                <div className="grid grid-cols-3 gap-4">
-                  <div>
-                    <label className="mb-1.5 block text-sm font-medium text-ink-600">Button Text</label>
-                    <input
-                      value={form.ctaText}
-                      onChange={(e) => setForm((f) => ({ ...f, ctaText: e.target.value }))}
-                      placeholder="Book Now (optional)"
-                      className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-sm font-medium text-ink-600">Button Color</label>
-                    <input
-                      type="color"
-                      value={form.ctaColor}
-                      onChange={(e) => setForm((f) => ({ ...f, ctaColor: e.target.value }))}
-                      className="h-[42px] w-full cursor-pointer rounded-xl border border-champagne-300 bg-white/70"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1.5 block text-sm font-medium text-ink-600">Button Link</label>
-                    <input
-                      value={form.ctaUrl}
-                      onChange={(e) => setForm((f) => ({ ...f, ctaUrl: e.target.value }))}
-                      placeholder="https://…"
-                      className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 text-sm outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
-                    />
-                  </div>
-                </div>
-
-                <DesignStylePanel design={form.design} onChange={(design) => setForm((f) => ({ ...f, design }))} />
-              </div>
-
-              <div className="lg:col-span-2">
-                <div className="lg:sticky lg:top-0">
-                  <p className="mb-2 text-sm font-semibold text-ink">Live Preview</p>
-                  <div className="glass-card p-5">
-                    <EmailPreviewCard
-                      design={form.design}
-                      subject={renderSample(form.subject)}
-                      logoText={renderSample(form.headerText)}
-                      bodyText={renderSample(form.content)}
-                      bodyIsHtml
-                      ctaText={form.ctaText}
-                      ctaColor={form.ctaColor}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-ink-600">Body (HTML)</label>
-              <textarea
-                required
-                rows={8}
-                value={form.bodyHtml}
-                onChange={(e) => setForm((f) => ({ ...f, bodyHtml: e.target.value }))}
-                placeholder="<p>Hi {{patient.firstName}}, ...</p>"
-                className="w-full rounded-xl border border-champagne-300 bg-white/70 px-3.5 py-2.5 font-mono text-xs outline-none focus:border-rosegold-500 focus:ring-2 focus:ring-rosegold-100"
-              />
-              <div className="mt-2 flex flex-wrap gap-2">
-                {['{{patient.firstName}}', '{{clinic.name}}', '{{appointment.date}}'].map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, bodyHtml: `${f.bodyHtml} ${tag}`.trim() }))}
-                    className="rounded-full border border-champagne-300 px-2.5 py-1 text-xs text-ink-600 transition hover:border-rosegold-400 hover:text-rosegold-700"
-                  >
-                    {tag}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setModalOpen(false)}
-              className="rounded-xl border border-champagne-300 px-4 py-2.5 text-sm font-medium text-ink-600 hover:bg-champagne-100"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-xl bg-ink px-4 py-2.5 text-sm font-medium text-white hover:bg-ink-600 disabled:opacity-60"
-            >
-              {saving ? 'Saving…' : editingId ? 'Save Changes' : 'Create Template'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+      <EmailTemplateBuilder
+        open={builderOpen}
+        initialData={
+          editingTemplate
+            ? {
+                name: editingTemplate.name,
+                subject: editingTemplate.subject,
+                category: editingTemplate.category,
+                active: editingTemplate.isActive,
+                body: editingTemplate.bodyHtml,
+              }
+            : null
+        }
+        onClose={() => setBuilderOpen(false)}
+        onSave={handleBuilderSave}
+        categories={builderCategories}
+        presets={CAMPAIGN_BLOCK_PRESETS}
+      />
 
       <Modal open={!!previewTemplate} onClose={() => setPreviewTemplate(null)} title="Template Preview">
         {previewTemplate && (

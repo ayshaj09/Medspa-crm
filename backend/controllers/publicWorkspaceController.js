@@ -30,7 +30,7 @@ export async function getPublicConfig(req, res, next) {
       },
       services,
       chatbot: {
-        botName: chatbotConfig?.botName || 'Ava',
+        botName: chatbotConfig?.botName || 'Glo',
         welcomeMessage:
           chatbotConfig?.welcomeMessage ||
           "Hi there! I'm here to help with any questions about our treatments, pricing, or availability. What can I help you with today?",

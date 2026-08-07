@@ -104,7 +104,7 @@ function mapServiceToTreatmentCard(service) {
     icon: pickTreatmentIcon(service),
     image: pickTreatmentImage(service),
     title: service.serviceName,
-    description: service.description?.trim() || 'Ask Ava below for full details on this treatment.',
+    description: service.description?.trim() || 'Ask Glo below for full details on this treatment.',
     price: `From $${service.price}`,
   };
 }
@@ -123,7 +123,7 @@ const TESTIMONIALS = [
   },
   {
     name: 'Priya M.',
-    quote: 'Ava (their concierge) answered all my questions instantly and got me booked in minutes.',
+    quote: 'Glo (their concierge) answered all my questions instantly and got me booked in minutes.',
   },
   {
     name: 'Sophia L.',
@@ -166,7 +166,7 @@ export default function LandingPage() {
     {
       id: nextMessageId(),
       role: 'assistant',
-      content: "Hi, I'm Ava — Glow's virtual concierge. Ask me about treatments, pricing, or availability!",
+      content: "Hi, I'm Glo — Glow's virtual concierge. Ask me about treatments, pricing, or availability!",
       synthetic: true,
     },
   ]);

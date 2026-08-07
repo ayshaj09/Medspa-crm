@@ -55,7 +55,7 @@ export function buildSystemPrompt({ workspace, services = [], chatbotConfig = nu
   const address = settings.address || {};
   const addressLine = [address.line1, address.city, address.state].filter(Boolean).join(', ');
 
-  const botName = chatbotConfig?.botName || 'Ava';
+  const botName = chatbotConfig?.botName || 'Glo';
 
   const clinicFacts = `
 CLINIC FACTS

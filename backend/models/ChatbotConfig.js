@@ -11,7 +11,7 @@ const chatbotConfigSchema = new Schema(
       unique: true,
       index: true,
     },
-    botName: { type: String, default: 'Ava', trim: true },
+    botName: { type: String, default: 'Glo', trim: true },
     welcomeMessage: {
       type: String,
       default: "Hi there! I'm here to help with any questions about our treatments, pricing, or availability. What can I help you with today?",
